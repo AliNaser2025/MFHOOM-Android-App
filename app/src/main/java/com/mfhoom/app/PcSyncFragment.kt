@@ -497,7 +497,7 @@ class PcSyncFragment : Fragment() {
 
             val btnFiles = Button(ctx).apply {
                 text = "📁 بث ملفات"
-                textSize = 11sp
+                textSize = 11f
                 setBackgroundColor(Color.parseColor("#00E676"))
                 setTextColor(Color.parseColor("#06140D"))
                 layoutParams = LinearLayout.LayoutParams(0, 36.dpToPx(ctx), 1f).apply { marginEnd = 6 }
@@ -514,7 +514,7 @@ class PcSyncFragment : Fragment() {
 
             val btnText = Button(ctx).apply {
                 text = "📋 بث نص"
-                textSize = 11sp
+                textSize = 11f
                 setBackgroundColor(Color.parseColor("#00B0FF"))
                 setTextColor(Color.parseColor("#06140D"))
                 layoutParams = LinearLayout.LayoutParams(0, 36.dpToPx(ctx), 1f).apply { marginEnd = 6 }
@@ -530,7 +530,7 @@ class PcSyncFragment : Fragment() {
 
             val btnDel = Button(ctx).apply {
                 text = "✕"
-                textSize = 11sp
+                textSize = 11f
                 setBackgroundColor(Color.parseColor("#7F1D1D"))
                 setTextColor(Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(42.dpToPx(ctx), 36.dpToPx(ctx))

@@ -1,4 +1,4 @@
-﻿package com.mfhoom.app
+package com.mfhoom.app
 
 import android.app.AlertDialog
 import android.content.Context
@@ -161,7 +161,7 @@ class HistoryFragment : Fragment() {
         if (item.filePath.isNotBlank() && File(item.filePath).exists()) {
             val btnPlay = Button(ctx).apply {
                 text = if (item.isVideo) "▶ تشغيل" else "👁 فتح"
-                textSize = 11sp
+                textSize = 11f
                 setTextColor(Color.parseColor("#06140D"))
                 setBackgroundColor(Color.parseColor("#00E676"))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 34.dpToPx(ctx)).apply {
@@ -174,7 +174,7 @@ class HistoryFragment : Fragment() {
 
             val btnShare = Button(ctx).apply {
                 text = "📤 مشاركة"
-                textSize = 11sp
+                textSize = 11f
                 setTextColor(Color.WHITE)
                 setBackgroundColor(Color.parseColor("#18202C"))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 34.dpToPx(ctx)).apply {
@@ -188,7 +188,7 @@ class HistoryFragment : Fragment() {
 
         val btnDelete = Button(ctx).apply {
             text = "🗑 حذف"
-            textSize = 11sp
+            textSize = 11f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#7F1D1D"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 34.dpToPx(ctx))
