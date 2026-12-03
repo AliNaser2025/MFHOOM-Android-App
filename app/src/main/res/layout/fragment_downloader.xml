@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mfhoom_bg_dark"
+    android:layoutDirection="rtl"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Status -->
+        <TextView
+            android:id="@+id/tvPythonStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="⏳ جاري تهيئة محرك Python..."
+            android:textColor="@color/mfhoom_warning"
+            android:textSize="13sp"
+            android:background="@color/mfhoom_surface"
+            android:padding="10dp"
+            android:layout_marginBottom="12dp" />
+
+        <!-- URL input row with Paste and Clear buttons -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="12dp">
+
+            <EditText
+                android:id="@+id/etMediaUrl"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="@string/paste_url_hint"
+                android:textColorHint="@color/mfhoom_text_muted"
+                android:textColor="@color/mfhoom_text_primary"
+                android:background="@color/mfhoom_surface_card"
+                android:padding="12dp"
+                android:textSize="14sp"
+                android:inputType="textUri" />
+
+            <Button
+                android:id="@+id/btnClearUrl"
+                android:layout_width="44dp"
+                android:layout_height="48dp"
+                android:text="@string/btn_clear"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="14sp"
+                android:backgroundTint="@color/mfhoom_surface"
+                android:padding="0dp"
+                android:layout_marginStart="6dp" />
+
+            <Button
+                android:id="@+id/btnPasteUrl"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/btn_paste"
+                android:textColor="@color/mfhoom_on_primary"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:backgroundTint="@color/mfhoom_primary"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:layout_marginStart="6dp" />
+
+        </LinearLayout>
+
+        <!-- نوع التحميل Toggle -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="وضع التحميل:"
+            android:textColor="@color/mfhoom_text_secondary"
+            android:textSize="13sp"
+            android:layout_marginBottom="6dp" />
+
+        <RadioGroup
+            android:id="@+id/rgDownloadType"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+
+            <RadioButton
+                android:id="@+id/rbVideo"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:text="🎬 فيديو"
+                android:textColor="@color/mfhoom_text_primary"
+                android:buttonTint="@color/mfhoom_primary"
+                android:textSize="12sp"
+                android:checked="true"
+                android:background="@color/mfhoom_surface"
+                android:gravity="center"
+                android:layout_marginEnd="4dp" />
+
+            <RadioButton
+                android:id="@+id/rbAudio"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:text="🎵 صوت MP3"
+                android:textColor="@color/mfhoom_text_primary"
+                android:buttonTint="@color/mfhoom_primary"
+                android:textSize="12sp"
+                android:background="@color/mfhoom_surface"
+                android:gravity="center"
+                android:layout_marginEnd="4dp" />
+
+            <RadioButton
+                android:id="@+id/rbImage"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:text="🖼️ صور"
+                android:textColor="@color/mfhoom_text_primary"
+                android:buttonTint="@color/mfhoom_primary"
+                android:textSize="12sp"
+                android:background="@color/mfhoom_surface"
+                android:gravity="center" />
+
+        </RadioGroup>
+
+        <!-- قسم الفيديو -->
+        <LinearLayout
+            android:id="@+id/llVideoOptions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="الدقة / الجودة:"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="4dp" />
+
+            <Spinner
+                android:id="@+id/spQuality"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@color/mfhoom_surface_card"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="اللغة المفضلة:"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="4dp" />
+
+            <Spinner
+                android:id="@+id/spLanguage"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@color/mfhoom_surface_card" />
+
+        </LinearLayout>
+
+        <!-- قسم الصور -->
+        <LinearLayout
+            android:id="@+id/llImageOptions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="صيغة الحفظ:"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="4dp" />
+
+            <Spinner
+                android:id="@+id/spImageFormat"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@color/mfhoom_surface_card"
+                android:layout_marginBottom="10dp" />
+
+            <CheckBox
+                android:id="@+id/cbAllImages"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="تحميل جميع الصور في المنشور (ألبوم / كاروسيل)"
+                android:textColor="@color/mfhoom_text_primary"
+                android:buttonTint="@color/mfhoom_primary"
+                android:checked="true"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+        <!-- Cookies row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="10dp"
+            android:layout_marginBottom="14dp">
+
+            <Button
+                android:id="@+id/btnPickCookies"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="@string/btn_pick_cookies"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_primary" />
+
+            <TextView
+                android:id="@+id/tvCookiesPath"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/no_cookies"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:paddingStart="10dp"
+                android:ellipsize="middle"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <!-- Download & Cancel Buttons -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/btnDownload"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:text="@string/btn_download"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:backgroundTint="@color/mfhoom_primary"
+                android:textColor="@color/mfhoom_on_primary"
+                android:enabled="false" />
+
+            <Button
+                android:id="@+id/btnCancelDownload"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:text="🛑 إيقاف"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:backgroundTint="@color/mfhoom_error"
+                android:textColor="@color/mfhoom_on_error"
+                android:layout_marginStart="8dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Progress Bar & Speed/ETA -->
+        <ProgressBar
+            android:id="@+id/progressBarDownloader"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progressTint="@color/mfhoom_primary"
+            android:visibility="gone"
+            android:layout_marginBottom="4dp" />
+
+        <TextView
+            android:id="@+id/tvSpeedEta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/mfhoom_secondary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:layout_marginBottom="8dp" />
+
+        <!-- Result / Log Box -->
+        <TextView
+            android:id="@+id/tvDownloadResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/mfhoom_surface"
+            android:padding="14dp"
+            android:textColor="@color/mfhoom_text_primary"
+            android:textSize="13sp"
+            android:textIsSelectable="true"
+            android:visibility="gone" />
+
+    </LinearLayout>
+</ScrollView>

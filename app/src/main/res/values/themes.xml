@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MFHOOMApp" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Primary brand color -->
+        <item name="colorPrimary">@color/mfhoom_primary</item>
+        <item name="colorPrimaryVariant">@color/mfhoom_primary_variant</item>
+        <item name="colorOnPrimary">@color/mfhoom_on_primary</item>
+
+        <!-- Secondary brand color -->
+        <item name="colorSecondary">@color/mfhoom_secondary</item>
+        <item name="colorSecondaryVariant">@color/mfhoom_secondary_variant</item>
+        <item name="colorOnSecondary">@color/mfhoom_on_secondary</item>
+
+        <!-- Surface and background -->
+        <item name="colorSurface">@color/mfhoom_surface</item>
+        <item name="colorOnSurface">@color/mfhoom_on_surface</item>
+        <item name="android:colorBackground">@color/mfhoom_bg_dark</item>
+        <item name="android:windowBackground">@color/mfhoom_bg_dark</item>
+
+        <!-- Text colors (Must be @color references to avoid Resources$NotFoundException: Resource ID #0x0) -->
+        <item name="android:textColorPrimary">@color/mfhoom_text_primary</item>
+        <item name="android:textColorSecondary">@color/mfhoom_text_secondary</item>
+
+        <!-- Error colors -->
+        <item name="colorError">@color/mfhoom_error</item>
+        <item name="colorOnError">@color/mfhoom_on_error</item>
+    </style>
+</resources>

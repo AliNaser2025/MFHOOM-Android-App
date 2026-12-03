@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/mfhoom_bg_dark"
+    android:layoutDirection="rtl">
+
+    <!-- Top Player Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@color/mfhoom_surface"
+        android:padding="10dp">
+
+        <Button
+            android:id="@+id/btnClosePlayer"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="✕ إغلاق"
+            android:textSize="12sp"
+            android:backgroundTint="@color/mfhoom_surface_card"
+            android:textColor="@color/mfhoom_text_primary" />
+
+        <TextView
+            android:id="@+id/tvPlayerTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="مشغل مفهوم V2"
+            android:textColor="@color/mfhoom_text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp" />
+
+        <Button
+            android:id="@+id/btnBackgroundPlay"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="🎧 تشغيل بالخلفية"
+            android:textSize="11sp"
+            android:backgroundTint="@color/mfhoom_primary"
+            android:textColor="@color/mfhoom_on_primary"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Media3 PlayerView -->
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#000000"
+        app:show_buffering="when_playing"
+        app:use_controller="true" />
+
+    <!-- Bottom Controls: Speed, Sleep Timer, Queue -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/mfhoom_surface"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/tvSleepTimerStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="⏱️ مؤقت النوم: متوقف"
+            android:textColor="@color/mfhoom_secondary"
+            android:textSize="12sp"
+            android:gravity="center"
+            android:layout_marginBottom="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPrevTrack"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="⏮ السابق"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_primary"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnSpeedToggle"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="⚡ 1.0x"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_primary"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnSleepTimer"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="⏱️ مؤقت"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_warning"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnNextTrack"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:text="التالي ⏭"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_primary" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+</LinearLayout>

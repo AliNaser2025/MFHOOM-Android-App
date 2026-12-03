@@ -1,0 +1,371 @@
+package com.mfhoom.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.chaquo.python.Python
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.File
+
+data class DownloadProgress(
+    val isRunning: Boolean,
+    val title: String,
+    val message: String,
+    val isSuccess: Boolean,
+    val isVideo: Boolean,
+    val filePath: String? = null,
+    val percent: Int = 0,
+    val speed: String = "",
+    val eta: String = ""
+)
+
+class DownloadForegroundService : Service() {
+
+    companion object {
+        const val CHANNEL_ID = "mfhoom_downloads_channel"
+        const val NOTIFICATION_ID = 2001
+
+        const val ACTION_CANCEL        = "com.mfhoom.app.ACTION_CANCEL_DOWNLOAD"
+        const val EXTRA_URL            = "extra_url"
+        const val EXTRA_IS_VIDEO       = "extra_is_video"
+        const val EXTRA_QUALITY        = "extra_quality"
+        const val EXTRA_LANGUAGE       = "extra_language"
+        const val EXTRA_IMAGE_FORMAT   = "extra_image_format"
+        const val EXTRA_DOWNLOAD_ALL   = "extra_download_all"
+        const val EXTRA_COOKIES_PATH   = "extra_cookies_path"
+        const val EXTRA_TARGET_DIR     = "extra_target_dir"
+
+        private val _downloadState = MutableStateFlow<DownloadProgress?>(null)
+        val downloadState: StateFlow<DownloadProgress?> = _downloadState
+
+        fun startDownload(
+            context: Context,
+            url: String,
+            isVideo: Boolean,
+            quality: String,
+            language: String,
+            imageFormat: String,
+            downloadAll: Boolean,
+            cookiesPath: String?,
+            targetDir: String
+        ) {
+            val intent = Intent(context, DownloadForegroundService::class.java).apply {
+                putExtra(EXTRA_URL, url)
+                putExtra(EXTRA_IS_VIDEO, isVideo)
+                putExtra(EXTRA_QUALITY, quality)
+                putExtra(EXTRA_LANGUAGE, language)
+                putExtra(EXTRA_IMAGE_FORMAT, imageFormat)
+                putExtra(EXTRA_DOWNLOAD_ALL, downloadAll)
+                putExtra(EXTRA_COOKIES_PATH, cookiesPath)
+                putExtra(EXTRA_TARGET_DIR, targetDir)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun cancelDownload(context: Context) {
+            val intent = Intent(context, DownloadForegroundService::class.java).apply {
+                action = ACTION_CANCEL
+            }
+            context.startService(intent)
+        }
+    }
+
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private lateinit var notificationManager: NotificationManager
+    private var activeJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (intent.action == ACTION_CANCEL) {
+            serviceScope.launch {
+                try {
+                    if (Python.isStarted()) {
+                        Python.getInstance().getModule("mfhoom_core").callAttr("request_cancel_download")
+                    }
+                } catch (_: Throwable) {}
+                _downloadState.value = DownloadProgress(
+                    isRunning = false,
+                    title = "تم الإلغاء",
+                    message = "🛑 تم إلغاء التحميل بواسطة المستخدم",
+                    isSuccess = false,
+                    isVideo = true
+                )
+                notificationManager.notify(NOTIFICATION_ID, buildNotification("🛑 تم إلغاء التحميل", false, 0))
+                delay(1000)
+                stopForeground(false)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
+
+        val url          = intent.getStringExtra(EXTRA_URL) ?: ""
+        val isVideo      = intent.getBooleanExtra(EXTRA_IS_VIDEO, true)
+        val quality      = intent.getStringExtra(EXTRA_QUALITY) ?: "أفضل جودة (MP4)"
+        val language     = intent.getStringExtra(EXTRA_LANGUAGE) ?: "العربية (الافتراضية)"
+        val imageFormat  = intent.getStringExtra(EXTRA_IMAGE_FORMAT) ?: "jpg"
+        val downloadAll  = intent.getBooleanExtra(EXTRA_DOWNLOAD_ALL, true)
+        val cookiesPath  = intent.getStringExtra(EXTRA_COOKIES_PATH)
+        val targetDir    = intent.getStringExtra(EXTRA_TARGET_DIR) ?: ""
+
+        if (url.isBlank()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        startForeground(NOTIFICATION_ID, buildNotification("⏳ جاري بدء التحميل...", true, 0))
+
+        _downloadState.value = DownloadProgress(
+            isRunning = true,
+            title = if (isVideo) "تحميل وسائط" else "تحميل صور",
+            message = "⏳ جاري الاتصال واستخراج الرابط...",
+            isSuccess = false,
+            isVideo = isVideo,
+            percent = 0,
+            speed = "...",
+            eta = "--"
+        )
+
+        activeJob?.cancel()
+        activeJob = serviceScope.launch {
+            val progressPoller = launch {
+                while (isActive) {
+                    delay(700)
+                    try {
+                        if (Python.isStarted()) {
+                            val jsonStr = Python.getInstance()
+                                .getModule("mfhoom_core")
+                                .callAttr("get_download_progress_json")
+                                .toString()
+                            val obj = JSONObject(jsonStr)
+                            val pct = obj.optInt("percent", 0)
+                            val speed = obj.optString("speed", "")
+                            val eta = obj.optString("eta", "")
+                            val status = obj.optString("status", "")
+                            if (status == "downloading") {
+                                _downloadState.value = DownloadProgress(
+                                    isRunning = true,
+                                    title = if (isVideo) "جاري التحميل..." else "جاري تحميل الصور...",
+                                    message = "⬇️ $pct% • السرعة: $speed • المتبقي: $eta",
+                                    isSuccess = false,
+                                    isVideo = isVideo,
+                                    percent = pct,
+                                    speed = speed,
+                                    eta = eta
+                                )
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification("⬇️ $pct% ($speed)", true, pct)
+                                )
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+
+            try {
+                if (!Python.isStarted()) {
+                    delay(500)
+                }
+                val py  = Python.getInstance()
+                val mod = py.getModule("mfhoom_core")
+
+                val rawResult = if (isVideo) {
+                    if (cookiesPath != null) {
+                        mod.callAttr("download_media_android", url, quality, language, targetDir, cookiesPath)
+                    } else {
+                        mod.callAttr("download_media_android", url, quality, language, targetDir)
+                    }.toString()
+                } else {
+                    if (cookiesPath != null) {
+                        mod.callAttr("download_image_android", url, targetDir, imageFormat, downloadAll, cookiesPath)
+                    } else {
+                        mod.callAttr("download_image_android", url, targetDir, imageFormat, downloadAll)
+                    }.toString()
+                }
+
+                progressPoller.cancel()
+                handleDownloadResult(rawResult, isVideo, targetDir, url)
+            } catch (e: Throwable) {
+                progressPoller.cancel()
+                val errorMsg = "❌ خطأ أثناء التحميل: ${e.message}"
+                _downloadState.value = DownloadProgress(
+                    isRunning = false,
+                    title = "فشل التحميل",
+                    message = errorMsg,
+                    isSuccess = false,
+                    isVideo = isVideo
+                )
+                HistoryManager.addHistoryItem(
+                    applicationContext,
+                    HistoryItem(
+                        title = url.take(60),
+                        filePath = "",
+                        isVideo = isVideo,
+                        source = "YouTube / Web",
+                        status = "Failed"
+                    )
+                )
+                notificationManager.notify(NOTIFICATION_ID, buildNotification(errorMsg, false, 0))
+            } finally {
+                delay(1500)
+                stopForeground(false)
+                stopSelf()
+            }
+        }
+
+        return START_NOT_STICKY
+    }
+
+    private fun handleDownloadResult(rawResult: String, isVideo: Boolean, targetDir: String, url: String) {
+        val isOk = rawResult.startsWith("OK")
+        if (isOk) {
+            val parts = rawResult.split("|")
+            val userMsg = parts[0]
+            val title   = if (parts.size > 1 && parts[1].isNotBlank()) parts[1] else (if (isVideo) "وسائط محملة" else "صورة محملة")
+            val path    = if (parts.size > 2 && parts[2].isNotBlank()) parts[2] else findLatestFile(targetDir)
+
+            if (path.isNotBlank() && File(path).exists()) {
+                val file = File(path)
+                MediaScannerConnection.scanFile(applicationContext, arrayOf(file.absolutePath), null, null)
+
+                HistoryManager.addHistoryItem(
+                    applicationContext,
+                    HistoryItem(
+                        title     = title,
+                        filePath  = file.absolutePath,
+                        isVideo   = isVideo,
+                        timestamp = System.currentTimeMillis(),
+                        fileSize  = file.length(),
+                        source    = "YouTube / Web",
+                        status    = "Success"
+                    )
+                )
+            }
+
+            _downloadState.value = DownloadProgress(
+                isRunning = false,
+                title = title,
+                message = userMsg,
+                isSuccess = true,
+                isVideo = isVideo,
+                filePath = path,
+                percent = 100
+            )
+            notificationManager.notify(NOTIFICATION_ID, buildNotification("✅ اكتمل: $title", false, 100))
+        } else {
+            val errorMsg = rawResult
+            _downloadState.value = DownloadProgress(
+                isRunning = false,
+                title = "فشل التحميل",
+                message = errorMsg,
+                isSuccess = false,
+                isVideo = isVideo
+            )
+            HistoryManager.addHistoryItem(
+                applicationContext,
+                HistoryItem(
+                    title = url.take(60),
+                    filePath = "",
+                    isVideo = isVideo,
+                    source = "YouTube / Web",
+                    status = "Failed"
+                )
+            )
+            notificationManager.notify(NOTIFICATION_ID, buildNotification(errorMsg, false, 0))
+        }
+    }
+
+    private fun findLatestFile(dirPath: String): String {
+        return try {
+            val dir = File(dirPath)
+            if (dir.exists() && dir.isDirectory) {
+                val files = dir.listFiles { f -> f.isFile && !f.name.endsWith(".part") }
+                files?.maxByOrNull { it.lastModified() }?.absolutePath ?: ""
+            } else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun buildNotification(contentText: String, isOngoing: Boolean, percent: Int): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("MFHOOM V2 Downloader")
+            .setContentText(contentText)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentIntent(pendingIntent)
+            .setOngoing(isOngoing)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+
+        if (isOngoing) {
+            builder.setProgress(100, percent, percent == 0)
+        } else {
+            builder.setProgress(0, 0, false)
+        }
+
+        return builder.build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.download_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.download_channel_desc)
+                setShowBadge(false)
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        serviceScope.cancel()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}

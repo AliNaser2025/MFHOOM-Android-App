@@ -1,0 +1,516 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mfhoom_bg_dark"
+    android:layoutDirection="rtl"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- ── My Device & Local Server Status Card ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="14dp"
+            android:layout_marginBottom="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:id="@+id/tvMyDeviceInfo"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="جهازي: جاري الكشف..."
+                    android:textColor="@color/mfhoom_text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvServerStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="● جاهز للاستقبال"
+                    android:textColor="@color/mfhoom_primary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvMyDeviceIp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="IP: 127.0.0.1:8765"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+
+        <!-- ── Discovered LAN Devices Section ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:id="@+id/tvDiscoveredTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="📡 الأجهزة المتصلة (0)"
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnSelectAll"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:text="الكل"
+                android:textSize="11sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_primary"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnUnselectAll"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:text="إلغاء"
+                android:textSize="11sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnRefreshDevices"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:text="🔄"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface"
+                android:textColor="@color/mfhoom_primary" />
+        </LinearLayout>
+
+        <!-- Devices List Container -->
+        <LinearLayout
+            android:id="@+id/llDevicesContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="10dp"
+            android:layout_marginBottom="14dp">
+
+            <TextView
+                android:id="@+id/tvEmptyDevices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📡 جاري البحث عن هواتف أو أجهزة PC على نفس شبكة الواي فاي..."
+                android:textColor="@color/mfhoom_text_muted"
+                android:textSize="13sp"
+                android:padding="8dp"
+                android:gravity="center" />
+
+            <LinearLayout
+                android:id="@+id/llDevicesList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- ── Multi-Device Action Buttons ── -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🚀 إجراءات الإرسال والمشاركة الجماعية (LAN):"
+            android:textColor="@color/mfhoom_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnSendFiles"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="📁 إرسال ملفات للأجهزة المحددة"
+            android:backgroundTint="@color/mfhoom_primary"
+            android:textColor="@color/mfhoom_on_primary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnSendClipboard"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="📋 إرسال نص / رابط للجميع"
+            android:backgroundTint="@color/mfhoom_secondary"
+            android:textColor="@color/mfhoom_on_secondary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnBroadcastRoom"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="📡 وضع غرفة البث (Multi-Download QR)"
+            android:backgroundTint="#7C3AED"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Sync Progress Bar -->
+        <ProgressBar
+            android:id="@+id/progressBarSync"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:progressTint="@color/mfhoom_primary"
+            android:layout_marginBottom="6dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvSyncProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/mfhoom_primary"
+            android:textSize="12sp"
+            android:layout_marginBottom="12dp"
+            android:visibility="gone" />
+
+        <!-- ── Broadcast Room Card (QR & Direct Download) ── -->
+        <LinearLayout
+            android:id="@+id/cardBroadcastRoom"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="#1E1B4B"
+            android:padding="16dp"
+            android:layout_marginBottom="16dp"
+            android:gravity="center"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvBroadcastHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📡 غرفة البث النشطة (التحميل المتعدد المباشر)"
+                android:textColor="#C7D2FE"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvBroadcastFileName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="الملف المشترك: -"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:gravity="center"
+                android:layout_marginBottom="10dp" />
+
+            <ImageView
+                android:id="@+id/ivBroadcastQr"
+                android:layout_width="220dp"
+                android:layout_height="220dp"
+                android:background="#FFFFFF"
+                android:padding="8dp"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:id="@+id/tvBroadcastUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="http://192.168.1.5:8765/share"
+                android:textColor="#93C5FD"
+                android:textSize="12sp"
+                android:textIsSelectable="true"
+                android:gravity="center"
+                android:layout_marginBottom="10dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCopyBroadcastUrl"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:text="📋 نسخ"
+                    android:backgroundTint="#4338CA"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnStopBroadcast"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:text="🛑 إغلاق"
+                    android:backgroundTint="@color/mfhoom_error"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- ── Broadcast Groups Section ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="👥 مجموعات البث المحفوظة"
+                    android:textColor="@color/mfhoom_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnCreateGroup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="+ حفظ المحددين كمجموعة"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/llGroupsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- ── Serverless WebRTC P2P Section ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⚡ النقل المباشر المشفر (WebRTC P2P بدون سيرفر)"
+                android:textColor="@color/mfhoom_primary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tvP2pStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⚪ غير متصل — أنشئ عرض QR أو امسح كود الهاتف الآخر"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="10dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="8dp">
+
+                <Button
+                    android:id="@+id/btnP2pCreateOffer"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:text="🔗 إنشاء QR ربط"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_text_primary"
+                    android:textSize="12sp"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnP2pScanQr"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:text="📷 مسح QR الربط"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnP2pSendFile"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:text="📁 إرسال ملف P2P"
+                    android:backgroundTint="@color/mfhoom_primary"
+                    android:textColor="@color/mfhoom_on_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnP2pSendText"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:text="📋 إرسال نص P2P"
+                    android:backgroundTint="@color/mfhoom_secondary"
+                    android:textColor="@color/mfhoom_on_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- ── Legacy Manual PC Connection Section ── -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🔧 الاتصال اليدوي بعنوان خادم مخصص:"
+            android:textColor="@color/mfhoom_text_muted"
+            android:textSize="12sp"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/etServerUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/server_url_hint"
+            android:textColorHint="@color/mfhoom_text_muted"
+            android:textColor="@color/mfhoom_text_primary"
+            android:background="@color/mfhoom_surface_card"
+            android:padding="12dp"
+            android:textSize="14sp"
+            android:inputType="textUri"
+            android:layout_marginBottom="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/btnScanQr"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/btn_scan_qr"
+                android:backgroundTint="@color/mfhoom_surface"
+                android:textColor="@color/mfhoom_text_primary"
+                android:textSize="12sp"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnPingServer"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/btn_ping"
+                android:backgroundTint="@color/mfhoom_surface"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnOpenBrowser"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/btn_open_browser"
+                android:backgroundTint="@color/mfhoom_surface"
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Ping result card -->
+        <LinearLayout
+            android:id="@+id/pingStatusCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvPingStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/mfhoom_text_primary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- QR result card -->
+        <LinearLayout
+            android:id="@+id/qrResultCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/mfhoom_surface_card"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvQrResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="13sp"
+                android:layout_marginBottom="8dp" />
+
+            <Button
+                android:id="@+id/btnUseQrUrl"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_use_url"
+                android:backgroundTint="@color/mfhoom_primary"
+                android:textColor="@color/mfhoom_on_primary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>
