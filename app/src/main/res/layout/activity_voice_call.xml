@@ -7,28 +7,29 @@
     android:background="@color/mfhoom_bg_dark"
     android:padding="20dp">
 
-    <!-- Diagnostic Pill -->
+    <!-- Safety Verification / Diagnostic Pill -->
     <TextView
         android:id="@+id/tvDiagnosticStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🟡 جاري فحص مسار الصوت..."
+        android:text="🔐 جاري تبادل مفاتيح ECDH P-256..."
         android:textColor="@color/mfhoom_warning"
         android:background="@drawable/bg_card_elevated"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
-        android:textSize="12sp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:textSize="13sp"
         android:textStyle="bold"
         android:layout_marginTop="8dp"
         android:layout_marginBottom="6dp" />
 
+    <!-- Live Telemetry Pill -->
     <TextView
         android:id="@+id/tvAudioDiagnostics"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="ICE: NEW | ↑ TX: 0 KB | ↓ RX: 0 KB"
+        android:text="E2EE: AES-256-GCM | ↑ 0 KB | ↓ 0 KB | Connecting..."
         android:textColor="@color/mfhoom_text_secondary"
         android:textSize="11sp"
         android:layout_marginBottom="12dp" />
@@ -48,7 +49,7 @@
         android:id="@+id/tvVoiceStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="جاري الاتصال..."
+        android:text="جاري الرنين وتبادل مفاتيح التشفير..."
         android:textColor="@color/mfhoom_emerald"
         android:textSize="13sp"
         android:gravity="center"
@@ -62,7 +63,7 @@
         android:textColor="@color/mfhoom_secondary"
         android:textSize="17sp"
         android:textStyle="bold"
-        android:layout_marginBottom="18dp" />
+        android:layout_marginBottom="16dp" />
 
     <!-- Speaking Ring Avatar -->
     <FrameLayout
@@ -71,7 +72,7 @@
         android:layout_height="148dp"
         android:background="@drawable/bg_card_elevated"
         android:padding="10dp"
-        android:layout_marginBottom="14dp">
+        android:layout_marginBottom="12dp">
 
         <TextView
             android:id="@+id/tvVoiceAvatar"
@@ -91,7 +92,7 @@
         android:layout_height="28dp"
         android:orientation="horizontal"
         android:gravity="bottom|center_horizontal"
-        android:layout_marginBottom="16dp">
+        android:layout_marginBottom="14dp">
 
         <View android:id="@+id/eqBar1" android:layout_width="6dp" android:layout_height="6dp" android:background="@color/mfhoom_emerald" android:layout_marginEnd="5dp" />
         <View android:id="@+id/eqBar2" android:layout_width="6dp" android:layout_height="10dp" android:background="@color/mfhoom_emerald" android:layout_marginEnd="5dp" />
@@ -107,7 +108,7 @@
         android:orientation="vertical"
         android:background="@drawable/bg_card_rounded"
         android:padding="10dp"
-        android:layout_marginBottom="12dp">
+        android:layout_marginBottom="10dp">
 
         <TextView
             android:id="@+id/tvLocalMicLabel"
@@ -133,13 +134,14 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Self-Test Button -->
+    <!-- Loopback E2EE Test Button -->
     <Button
         android:id="@+id/btnAudioSelfTest"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:text="🔊 اختبار السماعة والمايك"
+        android:layout_height="42dp"
+        android:text="🔁 تجربة صوتي المشفّر (Loopback)"
         android:textSize="12sp"
+        android:textStyle="bold"
         android:backgroundTint="@color/mfhoom_surface"
         android:textColor="@color/mfhoom_secondary"
         android:layout_marginBottom="10dp" />

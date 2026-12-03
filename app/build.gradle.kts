@@ -10,8 +10,8 @@ android {
         applicationId = "com.mfhoom.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "4.0"
+        versionCode = 5
+        versionName = "5.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
@@ -61,9 +61,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
 
-    // Embedded HTTP Server & Serverless WebRTC P2P + Voice
+    // Embedded HTTP Server (Pure Kotlin E2EE Voice Engine uses native AudioRecord/AudioTrack + OkHttp + UDP)
     implementation("org.nanohttpd:nanohttpd:2.3.1")
-    implementation("io.getstream:stream-webrtc-android:1.2.2")
 }
 
 chaquopy {

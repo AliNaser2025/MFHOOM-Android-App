@@ -216,13 +216,7 @@ object HybridTransportManager {
                 "CALL_ANSWER" -> {
                     val sdp = obj.optString("sdp", "")
                     if (sdp.isNotBlank()) {
-                        VoiceCallManager.onIncomingInternetCallAnswer(roomId, sdp)
-                    }
-                }
-                "CALL_ICE" -> {
-                    val iceJson = obj.optString("sdp", "")
-                    if (iceJson.isNotBlank()) {
-                        VoiceCallManager.onIncomingInternetIceCandidate(roomId, iceJson)
+                        VoiceCallManager.onIncomingInternetCallAnswer(ctx, roomId, sdp)
                     }
                 }
                 "CALL_DECLINE", "CALL_HANGUP" -> {

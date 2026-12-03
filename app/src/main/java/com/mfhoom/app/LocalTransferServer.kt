@@ -160,14 +160,6 @@ object LocalTransferServer {
                         }.toString()
                         newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", json)
                     }
-                    method == Method.POST && uri == "/api/voice_signal" -> {
-                        val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-                        val body = readStreamString(session.inputStream, contentLength)
-                        val respJson = appContext?.let {
-                            VoiceCallManager.handleIncomingVoiceSignal(it, senderIp, body)
-                        } ?: """{"status":"error"}"""
-                        newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", respJson)
-                    }
                     method == Method.GET && uri == "/" -> {
                         serveWebDashboard()
                     }

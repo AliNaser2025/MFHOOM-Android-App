@@ -120,11 +120,7 @@ class VoiceCallActivity : AppCompatActivity() {
 
         btnAudioSelfTest.setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                VoiceCallManager.runAudioSelfTest(this) { status ->
-                    runOnUiThread {
-                        btnAudioSelfTest.text = status
-                    }
-                }
+                VoiceCallManager.toggleLoopbackSelfTest(this)
             } else {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
             }
@@ -132,25 +128,45 @@ class VoiceCallActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             VoiceCallManager.callState.collect { st ->
-                tvVoiceStatus.text = if (st.isRemoteSpeaking) "يتحدث الآن 🔊" else st.statusText
+                tvVoiceStatus.text = if (st.isRemoteSpeaking && !st.isLoopbackActive) {
+                    "يتحدث الآن 🔊"
+                } else {
+                    st.statusText
+                }
+
                 val mins = st.durationSeconds / 60
                 val secs = st.durationSeconds % 60
                 tvVoiceTimer.text = String.format(Locale.US, "%02d:%02d", mins, secs)
 
-                // Diagnostics
-                tvAudioDiagnostics.text = "ICE: ${st.iceState} | ↑ TX: ${st.txKb} KB | ↓ RX: ${st.rxKb} KB"
-                if (st.diagnosticMessage.isNotBlank()) {
-                    tvDiagnosticStatus.text = st.diagnosticMessage
-                    tvDiagnosticStatus.setTextColor(
-                        if (st.isDiagnosticHealthy) Color.parseColor("#25D366") else Color.parseColor("#F59E0B")
-                    )
+                // Safety Verification Badge (4-digit + 3 Emojis)
+                if (st.isKeyVerified && st.safetyCode.isNotBlank()) {
+                    tvDiagnosticStatus.text = st.safetyCode
+                    tvDiagnosticStatus.setTextColor(Color.parseColor("#25D366"))
+                } else {
+                    tvDiagnosticStatus.text = "🔐 جاري تبادل مفاتيح ECDH P-256..."
+                    tvDiagnosticStatus.setTextColor(Color.parseColor("#F59E0B"))
+                }
+
+                // Live Telemetry Pill
+                tvAudioDiagnostics.text =
+                    "E2EE: AES-256-GCM | ↑ ${st.txKb} KB | ↓ ${st.rxKb} KB | ${st.transportPath}"
+
+                // Loopback button appearance
+                if (st.isLoopbackActive) {
+                    btnAudioSelfTest.text = "⏹ إيقاف تجربة صوتي المشفّر (Loopback)"
+                    btnAudioSelfTest.setBackgroundColor(Color.parseColor("#0B3B2D"))
+                    btnAudioSelfTest.setTextColor(Color.parseColor("#25D366"))
+                } else {
+                    btnAudioSelfTest.text = "🔁 تجربة صوتي المشفّر (Loopback)"
+                    btnAudioSelfTest.setBackgroundColor(Color.parseColor("#11161D"))
+                    btnAudioSelfTest.setTextColor(Color.parseColor("#53BDEB"))
                 }
 
                 // Remote Speaking Ring & Equalizer Animation
                 flSpeakingRing.setBackgroundResource(
                     if (st.isRemoteSpeaking) R.drawable.bg_voice_pill else R.drawable.bg_card_elevated
                 )
-                updateEqualizerBars(st.isRemoteSpeaking, st.remoteAudioLevel)
+                updateEqualizerBars(st.isRemoteSpeaking, st.remoteRms)
 
                 // Local Mic Bar
                 if (st.isMuted) {
@@ -158,7 +174,7 @@ class VoiceCallActivity : AppCompatActivity() {
                     pbLocalMicLevel.progress = 0
                     pbLocalMicLevel.progressTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
                 } else {
-                    val pct = (st.localAudioLevel * 250f).toInt().coerceIn(4, 100)
+                    val pct = st.localMicRms.coerceIn(2, 100)
                     tvLocalMicLabel.text = "🎙️ الميكروفون نشط ($pct%)"
                     pbLocalMicLevel.progress = pct
                     pbLocalMicLevel.progressTintList = ColorStateList.valueOf(Color.parseColor("#25D366"))
@@ -195,13 +211,13 @@ class VoiceCallActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateEqualizerBars(speaking: Boolean, level: Float) {
+    private fun updateEqualizerBars(speaking: Boolean, rms: Int) {
         val density = resources.displayMetrics.density
-        val multipliers = listOf(0.6f, 0.9f, 1.2f, 0.85f, 0.55f)
+        val multipliers = listOf(0.55f, 0.85f, 1.15f, 0.8f, 0.5f)
         eqBars.forEachIndexed { idx, bar ->
             val lp = bar.layoutParams
             val targetDp = if (speaking) {
-                (8f + (level * 120f * multipliers[idx])).coerceIn(8f, 28f)
+                (7f + (rms * 0.24f * multipliers[idx])).coerceIn(7f, 28f)
             } else {
                 5f
             }
