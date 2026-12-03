@@ -14,10 +14,6 @@
         android:title="@string/tab_pcsync" />
     <item
         android:id="@+id/nav_storage"
-        android:icon="@drawable/ic_storage_clean"
-        android:title="@string/tab_storage" />
-    <item
-        android:id="@+id/nav_accounts"
         android:icon="@drawable/ic_vault_restore"
-        android:title="@string/tab_accounts" />
+        android:title="@string/tab_storage" />
 </menu>

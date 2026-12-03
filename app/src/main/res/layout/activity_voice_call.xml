@@ -10,8 +10,8 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🔊 مكالمة صوتية فقط (WebRTC Audio)"
-        android:textColor="@color/mfhoom_primary"
+        android:text="🔊 مكالمة صوتية مشفرة (WebRTC Audio)"
+        android:textColor="@color/mfhoom_emerald"
         android:textSize="13sp"
         android:textStyle="bold"
         android:layout_marginTop="16dp"
@@ -46,7 +46,7 @@
         android:textColor="@color/mfhoom_secondary"
         android:textSize="18sp"
         android:textStyle="bold"
-        android:layout_marginBottom="36dp" />
+        android:layout_marginBottom="32dp" />
 
     <!-- Speaking Ring Avatar -->
     <FrameLayout
@@ -55,7 +55,7 @@
         android:layout_height="160dp"
         android:background="@drawable/bg_voice_pill"
         android:padding="12dp"
-        android:layout_marginBottom="40dp">
+        android:layout_marginBottom="36dp">
 
         <TextView
             android:id="@+id/tvVoiceAvatar"
@@ -73,62 +73,103 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Call Controls -->
+    <!-- Incoming Ringing Controls (Accept / Decline) -->
     <LinearLayout
+        android:id="@+id/llIncomingCallActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center"
-        android:layout_marginBottom="16dp">
+        android:layout_marginBottom="16dp"
+        android:visibility="gone">
 
         <Button
-            android:id="@+id/btnVoiceMute"
+            android:id="@+id/btnAcceptCall"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="58dp"
             android:layout_weight="1"
-            android:text="🎙️ كتم"
-            android:textSize="13sp"
-            android:backgroundTint="@color/mfhoom_surface_card"
-            android:textColor="@color/mfhoom_text_primary"
-            android:layout_marginEnd="8dp" />
+            android:text="📞 رد"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:backgroundTint="@color/mfhoom_emerald"
+            android:textColor="@color/mfhoom_on_primary"
+            android:layout_marginEnd="10dp" />
 
         <Button
-            android:id="@+id/btnVoiceSpeaker"
+            android:id="@+id/btnDeclineCall"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="58dp"
             android:layout_weight="1"
-            android:text="🔊 مكبر الصوت"
-            android:textSize="13sp"
-            android:backgroundTint="@color/mfhoom_surface_card"
-            android:textColor="@color/mfhoom_text_primary" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btnVoiceMinimize"
-            android:layout_width="0dp"
-            android:layout_height="52dp"
-            android:layout_weight="1"
-            android:text="⬇️ تصغير (استمرار بالخلفية)"
-            android:textSize="12sp"
-            android:backgroundTint="@color/mfhoom_surface"
-            android:textColor="@color/mfhoom_secondary"
-            android:layout_marginEnd="8dp" />
-
-        <Button
-            android:id="@+id/btnVoiceHangup"
-            android:layout_width="0dp"
-            android:layout_height="52dp"
-            android:layout_weight="1"
-            android:text="📵 إنهاء المكالمة"
-            android:textSize="14sp"
+            android:text="📵 رفض"
+            android:textSize="15sp"
             android:textStyle="bold"
             android:backgroundTint="@color/mfhoom_error"
             android:textColor="@color/mfhoom_on_error" />
+    </LinearLayout>
+
+    <!-- Active Call Controls -->
+    <LinearLayout
+        android:id="@+id/llActiveCallControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginBottom="14dp">
+
+            <Button
+                android:id="@+id/btnVoiceMute"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="🎙️ كتم"
+                android:textSize="13sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_primary"
+                android:layout_marginEnd="8dp" />
+
+            <Button
+                android:id="@+id/btnVoiceSpeaker"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="🔊 مكبر الصوت"
+                android:textSize="13sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_primary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnVoiceMinimize"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:text="⬇️ تصغير (استمرار بالخلفية)"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface"
+                android:textColor="@color/mfhoom_secondary"
+                android:layout_marginEnd="8dp" />
+
+            <Button
+                android:id="@+id/btnVoiceHangup"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:text="📵 إنهاء المكالمة"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:backgroundTint="@color/mfhoom_error"
+                android:textColor="@color/mfhoom_on_error" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

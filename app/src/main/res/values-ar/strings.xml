@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">مفهوم V3</string>
-    <string name="tab_rooms">الغرف</string>
+    <string name="app_name">مفهوم</string>
+    <string name="tab_rooms">المحادثات</string>
     <string name="tab_downloader">التحميل</string>
     <string name="tab_pcsync">المزامنة</string>
-    <string name="tab_storage">المساحة</string>
+    <string name="tab_storage">الخزنة</string>
     <string name="tab_accounts">الخزنة</string>
 
     <string name="lang_switch_label">EN</string>
@@ -57,8 +57,12 @@
     <string name="confirm_clear_history">هل تريد مسح سجل التحميلات والمزامنة بالكامل؟</string>
 
     <!-- Notifications -->
-    <string name="download_channel_name">تحميلات مفهوم V3</string>
+    <string name="download_channel_name">تحميلات مفهوم</string>
     <string name="download_channel_desc">إشعارات حالة تحميل الفيديوهات والصور في الخلفية</string>
-    <string name="voice_channel_name">المكالمات الصوتية (مفهوم)</string>
+    <string name="voice_channel_name">المكالمات الصوتية</string>
     <string name="voice_channel_desc">إشعارات المكالمات الصوتية النشطة عبر WebRTC</string>
+    <string name="msg_channel_name">رسائل مفهوم</string>
+    <string name="msg_channel_desc">إشعارات الدردشات والغرف المشفرة</string>
+    <string name="sync_channel_name">مزامنة مفهوم بالخلفية</string>
+    <string name="sync_channel_desc">جسر الاتصال عبر الإنترنت 4G/5G والشبكة المحلية</string>
 </resources>

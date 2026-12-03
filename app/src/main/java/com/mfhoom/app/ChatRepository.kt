@@ -1,25 +1,35 @@
 package com.mfhoom.app
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
 import java.util.UUID
 
 enum class ChatMessageType { TEXT, IMAGE, VIDEO, AUDIO }
+enum class DeliveryState { SENT, DELIVERED, READ }
 
 data class ChatRoom(
-    val id: String = UUID.randomUUID().toString().take(8),
+    val id: String = UUID.randomUUID().toString().take(10),
     val name: String,
     val inviteCode: String = UUID.randomUUID().toString().take(6).uppercase(),
+    val roomSecret: String = UUID.randomUUID().toString().replace("-", "").take(24),
     val isGroup: Boolean = true,
     val peerIp: String = "",
     val peerPort: Int = 8765,
+    val unreadCount: Int = 0,
     val channels: List<String> = listOf("# عام", "# وسائط", "🔊 الغرفة الصوتية"),
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    fun buildInviteUri(): String {
+        val encName = URLEncoder.encode(name, "UTF-8")
+        return "mfhoom://join?room=$id&key=$roomSecret&name=$encName"
+    }
+}
 
 data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -32,7 +42,11 @@ data class ChatMessage(
     val mediaPath: String = "",
     val mediaSize: Long = 0L,
     val timestamp: Long = System.currentTimeMillis(),
-    val isOutgoing: Boolean = true
+    val isOutgoing: Boolean = true,
+    val deliveryState: DeliveryState = DeliveryState.SENT,
+    val replyToId: String = "",
+    val replyPreview: String = "",
+    val reactions: Map<String, Int> = emptyMap()
 )
 
 object ChatRepository {
@@ -61,12 +75,14 @@ object ChatRepository {
                 }
                 list.add(
                     ChatRoom(
-                        id = obj.optString("id", UUID.randomUUID().toString().take(8)),
+                        id = obj.optString("id", UUID.randomUUID().toString().take(10)),
                         name = obj.optString("name", "غرفة مفهوم"),
                         inviteCode = obj.optString("inviteCode", "MFH001"),
+                        roomSecret = obj.optString("roomSecret", "mfhoom_default_secret_v4"),
                         isGroup = obj.optBoolean("isGroup", true),
                         peerIp = obj.optString("peerIp", ""),
                         peerPort = obj.optInt("peerPort", 8765),
+                        unreadCount = obj.optInt("unreadCount", 0),
                         channels = channels,
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
@@ -74,12 +90,12 @@ object ChatRepository {
             }
         } catch (_: Exception) {}
 
-        // Ensure at least a default Lobby room exists on first use
         if (list.isEmpty()) {
             val defaultRoom = ChatRoom(
                 id = "general_lobby",
-                name = "مجتمع مفهوم الرئيسي",
+                name = "مجتمع مفهوم العام",
                 inviteCode = "MFHOOM",
+                roomSecret = "mfhoom_global_lobby_key_v4",
                 isGroup = true
             )
             list.add(defaultRoom)
@@ -96,14 +112,21 @@ object ChatRepository {
             obj.put("id", r.id)
             obj.put("name", r.name)
             obj.put("inviteCode", r.inviteCode)
+            obj.put("roomSecret", r.roomSecret)
             obj.put("isGroup", r.isGroup)
             obj.put("peerIp", r.peerIp)
             obj.put("peerPort", r.peerPort)
+            obj.put("unreadCount", r.unreadCount)
             obj.put("channels", JSONArray(r.channels))
             obj.put("createdAt", r.createdAt)
             arr.put(obj)
         }
         PersistentVaultManager.saveDbJson(context, ROOMS_FILE, arr.toString())
+        _messagesVersion.value = System.currentTimeMillis()
+    }
+
+    fun getRoomById(context: Context, roomId: String): ChatRoom? {
+        return loadRooms(context).firstOrNull { it.id == roomId }
     }
 
     @Synchronized
@@ -118,44 +141,85 @@ object ChatRepository {
             isGroup = isGroup,
             peerIp = peerIp,
             peerPort = peerPort,
-            channels = if (isGroup) listOf("# عام", "# وسائط", "🔊 الغرفة الصوتية") else listOf("# محادثة مباشرة", "🔊 مكالمة صوتية")
+            channels = if (isGroup) listOf("# عام", "# وسائط", "🔊 الغرفة الصوتية") else listOf("# عام", "🔊 مكالمة صوتية")
         )
         rooms.add(0, room)
         saveRooms(context, rooms)
+        InternetSignalingClient.subscribeRoom(room.id)
         return room
     }
 
     @Synchronized
-    fun joinRoomByInvite(context: Context, codeOrJson: String): ChatRoom {
-        val trimmed = codeOrJson.trim()
+    fun joinRoomByInvite(context: Context, rawInput: String): ChatRoom {
+        val trimmed = rawInput.trim()
+        var roomId = trimmed.take(10)
         var roomName = "غرفة ($trimmed)"
+        var secret = "mfhoom_shared_${trimmed.take(8)}"
         var code = trimmed.take(8).uppercase()
         var ip = ""
         var port = 8765
+
         try {
-            if (trimmed.startsWith("{")) {
+            if (trimmed.startsWith("mfhoom://")) {
+                val uri = Uri.parse(trimmed)
+                roomId = uri.getQueryParameter("room") ?: roomId
+                secret = uri.getQueryParameter("key") ?: secret
+                roomName = uri.getQueryParameter("name") ?: roomName
+                code = roomId.take(6).uppercase()
+            } else if (trimmed.startsWith("{")) {
                 val obj = JSONObject(trimmed)
+                roomId = obj.optString("id", obj.optString("code", roomId))
                 roomName = obj.optString("name", roomName)
                 code = obj.optString("code", code)
+                secret = obj.optString("key", secret)
                 ip = obj.optString("ip", "")
                 port = obj.optInt("port", 8765)
             }
         } catch (_: Exception) {}
 
         val rooms = loadRooms(context)
-        val existing = rooms.firstOrNull { it.inviteCode.equals(code, ignoreCase = true) }
+        val existing = rooms.firstOrNull { it.id == roomId || it.inviteCode.equals(code, ignoreCase = true) }
         if (existing != null) return existing
 
         val joined = ChatRoom(
+            id = roomId,
             name = roomName,
             inviteCode = code,
+            roomSecret = secret,
             isGroup = true,
             peerIp = ip,
             peerPort = port
         )
         rooms.add(0, joined)
         saveRooms(context, rooms)
+        InternetSignalingClient.subscribeRoom(joined.id)
         return joined
+    }
+
+    @Synchronized
+    fun incrementUnread(context: Context, roomId: String) {
+        val rooms = loadRooms(context)
+        val updated = rooms.map { if (it.id == roomId) it.copy(unreadCount = it.unreadCount + 1) else it }
+        saveRooms(context, updated)
+    }
+
+    @Synchronized
+    fun markRoomAsRead(context: Context, roomId: String) {
+        val rooms = loadRooms(context)
+        val changed = rooms.any { it.id == roomId && it.unreadCount > 0 }
+        if (changed) {
+            val updated = rooms.map { if (it.id == roomId) it.copy(unreadCount = 0) else it }
+            saveRooms(context, updated)
+        }
+        val allMsgs = loadAllMessages(context)
+        var msgChanged = false
+        val updatedMsgs = allMsgs.map { m ->
+            if (m.roomId == roomId && !m.isOutgoing && m.deliveryState != DeliveryState.READ) {
+                msgChanged = true
+                m.copy(deliveryState = DeliveryState.READ)
+            } else m
+        }
+        if (msgChanged) saveAllMessages(context, updatedMsgs)
     }
 
     @Synchronized
@@ -168,6 +232,17 @@ object ChatRepository {
                 val obj = arr.getJSONObject(i)
                 val typeStr = obj.optString("mediaType", "TEXT")
                 val mType = try { ChatMessageType.valueOf(typeStr) } catch (_: Exception) { ChatMessageType.TEXT }
+                val delStr = obj.optString("deliveryState", "SENT")
+                val delState = try { DeliveryState.valueOf(delStr) } catch (_: Exception) { DeliveryState.SENT }
+                val reactObj = obj.optJSONObject("reactions")
+                val reactMap = mutableMapOf<String, Int>()
+                if (reactObj != null) {
+                    val keys = reactObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        reactMap[k] = reactObj.optInt(k, 1)
+                    }
+                }
                 list.add(
                     ChatMessage(
                         id = obj.optString("id", UUID.randomUUID().toString()),
@@ -180,7 +255,11 @@ object ChatRepository {
                         mediaPath = obj.optString("mediaPath", ""),
                         mediaSize = obj.optLong("mediaSize", 0L),
                         timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
-                        isOutgoing = obj.optBoolean("isOutgoing", true)
+                        isOutgoing = obj.optBoolean("isOutgoing", true),
+                        deliveryState = delState,
+                        replyToId = obj.optString("replyToId", ""),
+                        replyPreview = obj.optString("replyPreview", ""),
+                        reactions = reactMap
                     )
                 )
             }
@@ -191,7 +270,7 @@ object ChatRepository {
     @Synchronized
     fun saveAllMessages(context: Context, messages: List<ChatMessage>) {
         val arr = JSONArray()
-        for (m in messages.takeLast(1000)) {
+        for (m in messages.takeLast(1200)) {
             val obj = JSONObject()
             obj.put("id", m.id)
             obj.put("roomId", m.roomId)
@@ -204,6 +283,12 @@ object ChatRepository {
             obj.put("mediaSize", m.mediaSize)
             obj.put("timestamp", m.timestamp)
             obj.put("isOutgoing", m.isOutgoing)
+            obj.put("deliveryState", m.deliveryState.name)
+            obj.put("replyToId", m.replyToId)
+            obj.put("replyPreview", m.replyPreview)
+            val rObj = JSONObject()
+            m.reactions.forEach { (k, v) -> rObj.put(k, v) }
+            obj.put("reactions", rObj)
             arr.put(obj)
         }
         PersistentVaultManager.saveDbJson(context, MESSAGES_FILE, arr.toString())
@@ -216,12 +301,54 @@ object ChatRepository {
         }
     }
 
+    fun getLastMessageForRoom(context: Context, roomId: String): ChatMessage? {
+        return loadAllMessages(context).lastOrNull { it.roomId == roomId }
+    }
+
     fun countAllMessages(context: Context): Int = loadAllMessages(context).size
 
     @Synchronized
     fun addMessage(context: Context, msg: ChatMessage) {
         val all = loadAllMessages(context)
+        if (all.any { it.id == msg.id }) return
         all.add(msg)
+        saveAllMessages(context, all)
+    }
+
+    @Synchronized
+    fun addReaction(context: Context, messageId: String, emoji: String) {
+        val all = loadAllMessages(context)
+        val updated = all.map { m ->
+            if (m.id == messageId) {
+                val map = m.reactions.toMutableMap()
+                map[emoji] = (map[emoji] ?: 0) + 1
+                m.copy(reactions = map)
+            } else m
+        }
+        saveAllMessages(context, updated)
+    }
+
+    @Synchronized
+    fun markOutgoingRead(context: Context, roomId: String) {
+        val all = loadAllMessages(context)
+        var changed = false
+        val updated = all.map { m ->
+            if (m.roomId == roomId && m.isOutgoing && m.deliveryState != DeliveryState.READ) {
+                changed = true
+                m.copy(deliveryState = DeliveryState.READ)
+            } else m
+        }
+        if (changed) saveAllMessages(context, updated)
+    }
+
+    @Synchronized
+    fun deleteMessage(context: Context, messageId: String) {
+        val all = loadAllMessages(context)
+        val target = all.firstOrNull { it.id == messageId }
+        if (target != null && target.mediaPath.isNotBlank()) {
+            try { File(target.mediaPath).delete() } catch (_: Exception) {}
+        }
+        all.removeAll { it.id == messageId }
         saveAllMessages(context, all)
     }
 

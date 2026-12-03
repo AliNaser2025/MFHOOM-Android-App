@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MFHOOM V3</string>
-    <string name="tab_rooms">Rooms</string>
+    <string name="app_name">MFHOOM</string>
+    <string name="tab_rooms">Chats</string>
     <string name="tab_downloader">Download</string>
     <string name="tab_pcsync">Sync</string>
-    <string name="tab_storage">Storage</string>
+    <string name="tab_storage">Vault</string>
     <string name="tab_accounts">Vault</string>
 
     <string name="lang_switch_label">العربية</string>
@@ -57,8 +57,12 @@
     <string name="confirm_clear_history">Clear all download and transfer history?</string>
 
     <!-- Notifications -->
-    <string name="download_channel_name">MFHOOM V3 Downloads</string>
+    <string name="download_channel_name">MFHOOM Downloads</string>
     <string name="download_channel_desc">Background download progress notifications</string>
     <string name="voice_channel_name">MFHOOM Voice Calls</string>
     <string name="voice_channel_desc">Active WebRTC voice call notifications</string>
+    <string name="msg_channel_name">MFHOOM Messages</string>
+    <string name="msg_channel_desc">Real-time encrypted chat &amp; group notifications</string>
+    <string name="sync_channel_name">MFHOOM Background Sync</string>
+    <string name="sync_channel_desc">4G/5G &amp; LAN connectivity bridge</string>
 </resources>

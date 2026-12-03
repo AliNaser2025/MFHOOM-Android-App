@@ -14,10 +14,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Voice Calls & Audio -->
+    <!-- Voice Calls & Audio Routing -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- Camera & Uninstall-Proof External Storage -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -51,6 +53,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mfhoom" android:host="join" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -63,6 +71,8 @@
             android:name=".VoiceCallActivity"
             android:exported="false"
             android:theme="@style/Theme.MFHOOMApp"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:screenOrientation="portrait" />
 
         <activity
@@ -104,6 +114,17 @@
             android:name=".VoiceCallService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Persistent 4G/5G Internet & LAN Sync Service -->
+        <service
+            android:name=".BackgroundSyncService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Direct Reply & Mark-as-Read Notification Receiver -->
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
 
         <!-- File Provider for opening media files -->
         <provider

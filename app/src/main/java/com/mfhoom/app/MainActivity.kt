@@ -1,6 +1,7 @@
 package com.mfhoom.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
@@ -37,17 +39,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var roomsFragment: Fragment
     private lateinit var downloaderFragment: Fragment
     private lateinit var pcSyncFragment: Fragment
-    private lateinit var storageFragment: Fragment
+    private lateinit var settingsVaultFragment: Fragment
     private lateinit var accountsFragment: Fragment
     private lateinit var historyFragment: Fragment
 
+    private lateinit var tvGlobalConnectionStatus: TextView
     private lateinit var llFloatingVoiceBar: LinearLayout
     private lateinit var tvFloatingVoiceInfo: TextView
     private lateinit var btnFloatingVoiceMute: Button
     private lateinit var btnFloatingVoiceHangup: Button
 
+    private val quickQrLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val scanned = res.data?.getStringExtra(QrScanActivity.EXTRA_RESULT) ?: return@registerForActivityResult
+            val joined = ChatRepository.joinRoomByInvite(this, scanned)
+            Toast.makeText(this, "✅ تم الانضمام إلى: ${joined.name}", Toast.LENGTH_SHORT).show()
+            switchToFragment(roomsFragment)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Default to Arabic RTL on first launch if no locale is set
         val currentLocales = AppCompatDelegate.getApplicationLocales()
         if (currentLocales.isEmpty) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ar"))
@@ -67,14 +78,17 @@ class MainActivity : AppCompatActivity() {
         try {
             setContentView(R.layout.activity_main)
 
-            llFloatingVoiceBar     = findViewById(R.id.llFloatingVoiceBar)
-            tvFloatingVoiceInfo    = findViewById(R.id.tvFloatingVoiceInfo)
-            btnFloatingVoiceMute   = findViewById(R.id.btnFloatingVoiceMute)
-            btnFloatingVoiceHangup = findViewById(R.id.btnFloatingVoiceHangup)
+            tvGlobalConnectionStatus = findViewById(R.id.tvGlobalConnectionStatus)
+            llFloatingVoiceBar       = findViewById(R.id.llFloatingVoiceBar)
+            tvFloatingVoiceInfo      = findViewById(R.id.tvFloatingVoiceInfo)
+            btnFloatingVoiceMute     = findViewById(R.id.btnFloatingVoiceMute)
+            btnFloatingVoiceHangup   = findViewById(R.id.btnFloatingVoiceHangup)
 
             findViewById<Button>(R.id.btnYoutubeChannel).setOnClickListener { openYoutubeChannel() }
             findViewById<Button>(R.id.btnSwitchLanguage).setOnClickListener { toggleLanguage() }
-            findViewById<Button>(R.id.btnOpenHistory).setOnClickListener { showHistoryFragment() }
+            findViewById<Button>(R.id.btnQuickQr).setOnClickListener {
+                quickQrLauncher.launch(Intent(this, QrScanActivity::class.java))
+            }
 
             llFloatingVoiceBar.setOnClickListener {
                 startActivity(Intent(this, VoiceCallActivity::class.java))
@@ -83,9 +97,11 @@ class MainActivity : AppCompatActivity() {
             btnFloatingVoiceHangup.setOnClickListener { VoiceCallManager.hangUp(this) }
 
             observeVoiceCallBar()
+            observeTransportStatus()
             initPythonRuntime()
             restorePersistentVaultOnLaunch()
-            LocalTransferServer.start(applicationContext)
+            BackgroundSyncService.start(applicationContext)
+            handleDeepLinkIntent(intent)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -96,18 +112,18 @@ class MainActivity : AppCompatActivity() {
             val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
 
             if (savedInstanceState == null) {
-                roomsFragment      = RoomsFragment()
-                downloaderFragment = DownloaderFragment()
-                pcSyncFragment     = PcSyncFragment()
-                storageFragment    = StorageManagerFragment()
-                accountsFragment   = AccountsFragment()
-                historyFragment    = HistoryFragment()
+                roomsFragment         = RoomsFragment()
+                downloaderFragment    = DownloaderFragment()
+                pcSyncFragment        = PcSyncFragment()
+                settingsVaultFragment = SettingsVaultFragment()
+                accountsFragment      = AccountsFragment()
+                historyFragment       = HistoryFragment()
 
                 supportFragmentManager.beginTransaction()
                     .add(R.id.fragmentContainer, roomsFragment, "rooms")
                     .add(R.id.fragmentContainer, downloaderFragment, "downloader").hide(downloaderFragment)
                     .add(R.id.fragmentContainer, pcSyncFragment, "pcsync").hide(pcSyncFragment)
-                    .add(R.id.fragmentContainer, storageFragment, "storage").hide(storageFragment)
+                    .add(R.id.fragmentContainer, settingsVaultFragment, "storage").hide(settingsVaultFragment)
                     .add(R.id.fragmentContainer, accountsFragment, "accounts").hide(accountsFragment)
                     .add(R.id.fragmentContainer, historyFragment, "history").hide(historyFragment)
                     .commit()
@@ -115,18 +131,17 @@ class MainActivity : AppCompatActivity() {
                 activeFragment = roomsFragment
                 bottomNav.selectedItemId = R.id.nav_rooms
             } else {
-                roomsFragment      = supportFragmentManager.findFragmentByTag("rooms") ?: RoomsFragment()
-                downloaderFragment = supportFragmentManager.findFragmentByTag("downloader") ?: DownloaderFragment()
-                pcSyncFragment     = supportFragmentManager.findFragmentByTag("pcsync") ?: PcSyncFragment()
-                storageFragment    = supportFragmentManager.findFragmentByTag("storage") ?: StorageManagerFragment()
-                accountsFragment   = supportFragmentManager.findFragmentByTag("accounts") ?: AccountsFragment()
-                historyFragment    = supportFragmentManager.findFragmentByTag("history") ?: HistoryFragment()
+                roomsFragment         = supportFragmentManager.findFragmentByTag("rooms") ?: RoomsFragment()
+                downloaderFragment    = supportFragmentManager.findFragmentByTag("downloader") ?: DownloaderFragment()
+                pcSyncFragment        = supportFragmentManager.findFragmentByTag("pcsync") ?: PcSyncFragment()
+                settingsVaultFragment = supportFragmentManager.findFragmentByTag("storage") ?: SettingsVaultFragment()
+                accountsFragment      = supportFragmentManager.findFragmentByTag("accounts") ?: AccountsFragment()
+                historyFragment       = supportFragmentManager.findFragmentByTag("history") ?: HistoryFragment()
 
                 activeFragment = when (bottomNav.selectedItemId) {
                     R.id.nav_downloader -> downloaderFragment
                     R.id.nav_pcsync     -> pcSyncFragment
-                    R.id.nav_storage    -> storageFragment
-                    R.id.nav_accounts   -> accountsFragment
+                    R.id.nav_storage    -> settingsVaultFragment
                     else                -> roomsFragment
                 }
             }
@@ -137,8 +152,7 @@ class MainActivity : AppCompatActivity() {
                         R.id.nav_rooms      -> roomsFragment
                         R.id.nav_downloader -> downloaderFragment
                         R.id.nav_pcsync     -> pcSyncFragment
-                        R.id.nav_storage    -> storageFragment
-                        R.id.nav_accounts   -> accountsFragment
+                        R.id.nav_storage    -> settingsVaultFragment
                         else -> return@setOnItemSelectedListener false
                     }
                     switchToFragment(targetFragment)
@@ -153,6 +167,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "mfhoom" && data.host == "join") {
+            val joined = ChatRepository.joinRoomByInvite(this, data.toString())
+            Toast.makeText(this, "✅ تم الانضمام إلى: ${joined.name}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openAccountsSubTab() {
+        switchToFragment(accountsFragment)
+    }
+
+    fun openHistorySubTab() {
+        switchToFragment(historyFragment)
+    }
+
+    fun toggleLanguagePublic() {
+        toggleLanguage()
+    }
+
     private fun switchToFragment(target: Fragment) {
         if (activeFragment != target) {
             supportFragmentManager.beginTransaction()
@@ -163,14 +202,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showHistoryFragment() {
-        switchToFragment(historyFragment)
-    }
-
     private fun toggleLanguage() {
         val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
         val next = if (current.startsWith("ar")) "en" else "ar"
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(next))
+    }
+
+    private fun observeTransportStatus() {
+        lifecycleScope.launch {
+            HybridTransportManager.status.collect { st ->
+                val netLabel = if (st.internetOnline) "🟢 متصل بالإنترنت 4G/5G" else "🟡 بحث إنترنت"
+                val lanLabel = "LAN: ${st.lanPeersCount}"
+                tvGlobalConnectionStatus.text = "$netLabel  •  $lanLabel"
+            }
+        }
     }
 
     private fun observeVoiceCallBar() {
@@ -191,7 +236,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restorePersistentVaultOnLaunch() {
-        val prefs = getSharedPreferences("mfhoom_v3_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("mfhoom_v4_prefs", Context.MODE_PRIVATE)
         if (prefs.getBoolean("vault_checked_initial", false)) return
         Thread {
             try {
@@ -201,7 +246,7 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         Toast.makeText(
                             this,
-                            "♻️ تمت استعادة بيانات الخزنة الدائمة تلقائياً (${report.accountsCount} حساب، ${report.roomsCount} غرفة)",
+                            "♻️ تمت استعادة بيانات الخزنة الدائمة (${report.accountsCount} حساب، ${report.roomsCount} غرفة)",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -232,7 +277,7 @@ class MainActivity : AppCompatActivity() {
     private fun showErrorScreen(throwable: Throwable) {
         try {
             val scrollView = ScrollView(this).apply {
-                setBackgroundColor(Color.parseColor("#0D1117"))
+                setBackgroundColor(Color.parseColor("#090C10"))
                 setPadding(32, 48, 32, 48)
                 isFillViewport = true
             }
@@ -267,7 +312,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 textSize = 12f
                 setTextIsSelectable(true)
-                setBackgroundColor(Color.parseColor("#161B22"))
+                setBackgroundColor(Color.parseColor("#11161D"))
                 setPadding(24, 24, 24, 24)
             }
             container.addView(tvTitle)

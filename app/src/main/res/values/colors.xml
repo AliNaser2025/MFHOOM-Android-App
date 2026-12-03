@@ -1,21 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Discord + Telegram Material 3 Dark Palette -->
-    <color name="mfhoom_bg_dark">#0D1117</color>
-    <color name="mfhoom_surface">#161B22</color>
-    <color name="mfhoom_surface_card">#1F2937</color>
-    <color name="mfhoom_surface_rail">#0A0E14</color>
+    <!-- V4 WhatsApp + Discord Hybrid Dark Obsidian Palette -->
+    <color name="mfhoom_bg_dark">#090C10</color>
+    <color name="mfhoom_surface">#11161D</color>
+    <color name="mfhoom_surface_card">#19222E</color>
+    <color name="mfhoom_surface_rail">#06080B</color>
     <color name="mfhoom_on_surface">#FFFFFF</color>
 
-    <!-- Discord Blurple + Emerald Accents -->
+    <!-- WhatsApp Emerald + Discord Blurple -->
+    <color name="mfhoom_emerald">#25D366</color>
+    <color name="mfhoom_emerald_bubble">#0B3B2D</color>
+    <color name="mfhoom_incoming_bubble">#161D27</color>
     <color name="mfhoom_blurple">#5865F2</color>
     <color name="mfhoom_blurple_dark">#4752C4</color>
-    <color name="mfhoom_primary">#00E676</color>
-    <color name="mfhoom_primary_variant">#00C853</color>
-    <color name="mfhoom_on_primary">#06140D</color>
+    <color name="mfhoom_primary">#25D366</color>
+    <color name="mfhoom_primary_variant">#1DA851</color>
+    <color name="mfhoom_on_primary">#041A0D</color>
 
-    <!-- Secondary / Info -->
-    <color name="mfhoom_secondary">#00B0FF</color>
+    <!-- Secondary / Info / Read Ticks -->
+    <color name="mfhoom_secondary">#53BDEB</color>
     <color name="mfhoom_secondary_variant">#0091EA</color>
     <color name="mfhoom_on_secondary">#06140D</color>
 
@@ -27,9 +30,9 @@
     <!-- Status / Feedback -->
     <color name="mfhoom_error">#EF4444</color>
     <color name="mfhoom_on_error">#FFFFFF</color>
-    <color name="mfhoom_success">#00E676</color>
+    <color name="mfhoom_success">#25D366</color>
     <color name="mfhoom_warning">#F59E0B</color>
-    <color name="mfhoom_voice_green">#23A55A</color>
+    <color name="mfhoom_voice_green">#25D366</color>
 
     <!-- YouTube Brand -->
     <color name="mfhoom_youtube_red">#EF4444</color>

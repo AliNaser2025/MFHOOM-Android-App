@@ -1,149 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
     android:background="@color/mfhoom_bg_dark">
 
-    <!-- ── Left Server / Room Rail (Discord Style) ── -->
-    <ScrollView
-        android:layout_width="72dp"
-        android:layout_height="match_parent"
-        android:background="@color/mfhoom_surface_rail"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:id="@+id/llServerRail"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:paddingTop="12dp"
-            android:paddingBottom="16dp" />
-    </ScrollView>
-
-    <!-- ── Right Channel & DM Panel ── -->
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:background="@color/mfhoom_surface"
-        android:padding="14dp">
+        android:orientation="vertical">
 
-        <!-- Selected Room Header -->
-        <LinearLayout
+        <!-- ── Top Horizontal Active Voice & Online Stage Rail (Discord Stage Style) ── -->
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingBottom="12dp">
+            android:text="🎙️ الغرف الصوتية والأصدقاء المتصلون"
+            android:textColor="@color/mfhoom_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="6dp" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp">
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvSelectedRoomName"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="مجتمع مفهوم"
-                    android:textColor="@color/mfhoom_text_primary"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvSelectedRoomCode"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="كود الدعوة: MFHOOM"
-                    android:textColor="@color/mfhoom_text_secondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btnShareRoomQr"
+                android:id="@+id/llActiveStageRail"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="🔗 دعوة QR"
-                android:textSize="11sp"
-                android:backgroundTint="@color/mfhoom_blurple"
-                android:textColor="@color/mfhoom_text_primary" />
-        </LinearLayout>
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
 
-        <!-- Action Pills: Create / Join -->
-        <LinearLayout
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="14dp">
+            android:layout_height="1dp"
+            android:background="#1A222D" />
 
-            <Button
-                android:id="@+id/btnCreateRoom"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:text="+ إنشاء غرفة"
-                android:textSize="11sp"
-                android:backgroundTint="@color/mfhoom_surface_card"
-                android:textColor="@color/mfhoom_primary"
-                android:layout_marginEnd="6dp" />
-
-            <Button
-                android:id="@+id/btnJoinRoom"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:text="📷 انضمام بكود/QR"
-                android:textSize="11sp"
-                android:backgroundTint="@color/mfhoom_surface_card"
-                android:textColor="@color/mfhoom_secondary" />
-        </LinearLayout>
-
+        <!-- ── WhatsApp-Style Conversations & Rooms List ── -->
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            android:fillViewport="true">
 
             <LinearLayout
+                android:id="@+id/llConversationsList"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="القنوات النصية والصوتية"
-                    android:textColor="@color/mfhoom_text_muted"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="6dp" />
-
-                <LinearLayout
-                    android:id="@+id/llChannelsList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginBottom="16dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="الرسائل المباشرة والأجهزة المتصلة (DMs)"
-                    android:textColor="@color/mfhoom_text_muted"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="6dp" />
-
-                <LinearLayout
-                    android:id="@+id/llDirectMessagesList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </LinearLayout>
+                android:orientation="vertical"
+                android:padding="10dp"
+                android:paddingBottom="80dp" />
         </ScrollView>
 
     </LinearLayout>
-</LinearLayout>
+
+    <!-- Floating Action Button (+) -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabNewChat"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="18dp"
+        android:contentDescription="New Chat or Room"
+        android:src="@android:drawable/ic_input_add"
+        android:backgroundTint="@color/mfhoom_emerald"
+        android:tint="@color/mfhoom_on_primary" />
+
+</FrameLayout>

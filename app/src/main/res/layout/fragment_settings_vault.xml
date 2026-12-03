@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mfhoom_bg_dark"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- ── Quick Vault & Tools Row ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/btnOpenAccountsVault"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="🔑 الحسابات والكوكيز"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:backgroundTint="@color/mfhoom_blurple"
+                android:textColor="@color/mfhoom_text_primary"
+                android:layout_marginEnd="6dp" />
+
+            <Button
+                android:id="@+id/btnOpenDownloadHistory"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="📜 سجل التحميلات"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_emerald" />
+        </LinearLayout>
+
+        <!-- ── Language & 4G/5G Relay Settings ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card_rounded"
+            android:padding="14dp"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="🌐 اللغة واتصال الإنترنت (4G/5G)"
+                    android:textColor="@color/mfhoom_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnVaultSwitchLanguage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="عربي / EN"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_secondary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <EditText
+                    android:id="@+id/etCustomBrokerUrl"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="wss://broker.emqx.io:8084/mqtt"
+                    android:textColorHint="@color/mfhoom_text_muted"
+                    android:textColor="@color/mfhoom_text_primary"
+                    android:background="@drawable/bg_card_elevated"
+                    android:padding="10dp"
+                    android:textSize="12sp"
+                    android:inputType="textUri"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnSaveBrokerUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="حفظ"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_emerald"
+                    android:textColor="@color/mfhoom_on_primary" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ── Uninstall-Proof Vault Card ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card_rounded"
+            android:padding="14dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔐 الخزنة الدائمة (تنجو من حذف التطبيق)"
+                android:textColor="@color/mfhoom_emerald"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tvVaultPathStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="المسار: /Documents/MFHOOM_Vault"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="10dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnGrantVaultPermission"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="🔓 تفعيل الحفظ الدائم"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_blurple"
+                    android:textColor="@color/mfhoom_text_primary"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnRestoreVaultNow"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="♻️ استعادة الخزنة"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_emerald" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ── Storage Overview Card ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card_rounded"
+            android:padding="14dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📊 تحليل مساحة التخزين"
+                android:textColor="@color/mfhoom_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tvStorageSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="استهلاك الخزنة: 0 MB • المتاح: 0 GB"
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="12sp"
+                android:layout_marginBottom="8dp" />
+
+            <ProgressBar
+                android:id="@+id/pbStorageUsage"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:max="100"
+                android:progress="10"
+                android:progressTint="@color/mfhoom_emerald"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:id="@+id/tvCategoryBreakdown"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🎬 فيديو: 0 MB  •  🖼️ صور: 0 MB  •  🎵 صوت: 0 MB"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="12sp"
+                android:lineSpacingExtra="4dp"
+                android:layout_marginBottom="10dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCleanTempCache"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="🧹 تنظيف الكاش"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_warning"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnCleanAllCategory"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="🗑 حذف نوع محدد للكل"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_error" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ── Per-Chat Storage Breakdown ── -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="💬 مساحة كل غرفة (حذف الداتا مع البقاء في الجروب)"
+            android:textColor="@color/mfhoom_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/tvEmptyChatStorage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="لا توجد غرف أو محادثات مسجلة حالياً"
+            android:textColor="@color/mfhoom_text_muted"
+            android:textSize="13sp"
+            android:gravity="center"
+            android:padding="16dp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/llChatStorageList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+    </LinearLayout>
+</ScrollView>

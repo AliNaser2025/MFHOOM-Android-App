@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/llMessageOuter"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <LinearLayout
+        android:id="@+id/llMessageBubble"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:maxWidth="300dp"
+        android:background="@drawable/bg_bubble_outgoing"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <!-- Sender Name (for incoming/group) -->
+        <TextView
+            android:id="@+id/tvMsgSender"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="المرسل"
+            android:textColor="@color/mfhoom_emerald"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="3dp" />
+
+        <!-- Quoted Reply Preview -->
+        <LinearLayout
+            android:id="@+id/llReplyPreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="#26000000"
+            android:padding="6dp"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvReplyPreviewText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="رد على رسالة..."
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="11sp"
+                android:maxLines="2"
+                android:ellipsize="end" />
+        </LinearLayout>
+
+        <!-- Inline Image Preview -->
+        <ImageView
+            android:id="@+id/ivMsgImage"
+            android:layout_width="220dp"
+            android:layout_height="150dp"
+            android:scaleType="centerCrop"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone" />
+
+        <!-- Inline Video Button -->
+        <Button
+            android:id="@+id/btnPlayVideoMsg"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="▶ تشغيل الفيديو"
+            android:textSize="12sp"
+            android:backgroundTint="@color/mfhoom_bg_dark"
+            android:textColor="@color/mfhoom_emerald"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone" />
+
+        <!-- Inline Voice Note Player -->
+        <LinearLayout
+            android:id="@+id/llVoiceNotePlayer"
+            android:layout_width="210dp"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="#26000000"
+            android:padding="6dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/btnPlayVoiceNote"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:text="▶"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_emerald"
+                android:textColor="@color/mfhoom_on_primary"
+                android:padding="0dp" />
+
+            <ProgressBar
+                android:id="@+id/pbVoiceNote"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="0"
+                android:progressTint="@color/mfhoom_emerald"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp" />
+
+            <TextView
+                android:id="@+id/tvVoiceDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🎤"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Message Body Text -->
+        <TextView
+            android:id="@+id/tvMsgText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="نص الرسالة"
+            android:textColor="@color/mfhoom_text_primary"
+            android:textSize="14sp" />
+
+        <!-- Timestamp + Delivery/Read Ticks -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_gravity="end"
+            android:gravity="center_vertical"
+            android:layout_marginTop="3dp">
+
+            <TextView
+                android:id="@+id/tvMsgTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="12:00"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/tvMsgTicks"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=" ✓✓"
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Emoji Reaction Chips Row -->
+    <LinearLayout
+        android:id="@+id/llReactionsRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
+
+</LinearLayout>

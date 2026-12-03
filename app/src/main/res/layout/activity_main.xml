@@ -18,14 +18,39 @@
         android:paddingBottom="10dp"
         android:background="@color/mfhoom_surface_rail">
 
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/app_name"
-            android:textColor="@color/mfhoom_text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="مفهوم | MFHOOM"
+                android:textColor="@color/mfhoom_text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvGlobalConnectionStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🟡 جاري الاتصال بالإنترنت + LAN..."
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnQuickQr"
+            android:layout_width="38dp"
+            android:layout_height="36dp"
+            android:text="📷"
+            android:textSize="13sp"
+            android:backgroundTint="@color/mfhoom_surface"
+            android:textColor="@color/mfhoom_emerald"
+            android:padding="0dp"
+            android:layout_marginEnd="6dp" />
 
         <Button
             android:id="@+id/btnSwitchLanguage"
@@ -40,24 +65,12 @@
             android:layout_marginEnd="6dp" />
 
         <Button
-            android:id="@+id/btnOpenHistory"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="📜 السجل"
-            android:textColor="@color/mfhoom_primary"
-            android:textSize="11sp"
-            android:backgroundTint="@color/mfhoom_surface"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:layout_marginEnd="6dp" />
-
-        <Button
             android:id="@+id/btnYoutubeChannel"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
-            android:text="📺 القناة"
+            android:text="📺"
             android:textColor="@color/mfhoom_text_primary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:backgroundTint="@color/mfhoom_youtube_red"
             android:paddingStart="10dp"
             android:paddingEnd="10dp" />
@@ -85,7 +98,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="🔊 متصل بمكالمة صوتية"
-            android:textColor="@color/mfhoom_primary"
+            android:textColor="@color/mfhoom_emerald"
             android:textSize="12sp"
             android:textStyle="bold"
             android:singleLine="true"
