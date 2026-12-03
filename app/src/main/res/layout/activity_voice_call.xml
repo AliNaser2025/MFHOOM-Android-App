@@ -5,17 +5,33 @@
     android:orientation="vertical"
     android:gravity="center_horizontal"
     android:background="@color/mfhoom_bg_dark"
-    android:padding="24dp">
+    android:padding="20dp">
 
+    <!-- Diagnostic Pill -->
     <TextView
+        android:id="@+id/tvDiagnosticStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🔊 مكالمة صوتية مشفرة (WebRTC Audio)"
-        android:textColor="@color/mfhoom_emerald"
-        android:textSize="13sp"
+        android:text="🟡 جاري فحص مسار الصوت..."
+        android:textColor="@color/mfhoom_warning"
+        android:background="@drawable/bg_card_elevated"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp"
+        android:textSize="12sp"
         android:textStyle="bold"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="8dp" />
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/tvAudioDiagnostics"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="ICE: NEW | ↑ TX: 0 KB | ↓ RX: 0 KB"
+        android:textColor="@color/mfhoom_text_secondary"
+        android:textSize="11sp"
+        android:layout_marginBottom="12dp" />
 
     <TextView
         android:id="@+id/tvVoiceRoomName"
@@ -23,20 +39,20 @@
         android:layout_height="wrap_content"
         android:text="الغرفة الصوتية"
         android:textColor="@color/mfhoom_text_primary"
-        android:textSize="22sp"
+        android:textSize="21sp"
         android:textStyle="bold"
         android:gravity="center"
-        android:layout_marginBottom="6dp" />
+        android:layout_marginBottom="4dp" />
 
     <TextView
         android:id="@+id/tvVoiceStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="جاري الاتصال..."
-        android:textColor="@color/mfhoom_text_secondary"
+        android:textColor="@color/mfhoom_emerald"
         android:textSize="13sp"
         android:gravity="center"
-        android:layout_marginBottom="6dp" />
+        android:layout_marginBottom="4dp" />
 
     <TextView
         android:id="@+id/tvVoiceTimer"
@@ -44,18 +60,18 @@
         android:layout_height="wrap_content"
         android:text="00:00"
         android:textColor="@color/mfhoom_secondary"
-        android:textSize="18sp"
+        android:textSize="17sp"
         android:textStyle="bold"
-        android:layout_marginBottom="32dp" />
+        android:layout_marginBottom="18dp" />
 
     <!-- Speaking Ring Avatar -->
     <FrameLayout
         android:id="@+id/flSpeakingRing"
-        android:layout_width="160dp"
-        android:layout_height="160dp"
-        android:background="@drawable/bg_voice_pill"
-        android:padding="12dp"
-        android:layout_marginBottom="36dp">
+        android:layout_width="148dp"
+        android:layout_height="148dp"
+        android:background="@drawable/bg_card_elevated"
+        android:padding="10dp"
+        android:layout_marginBottom="14dp">
 
         <TextView
             android:id="@+id/tvVoiceAvatar"
@@ -63,30 +79,85 @@
             android:layout_height="match_parent"
             android:background="@drawable/bg_circle_avatar"
             android:text="🎙️"
-            android:textSize="48sp"
+            android:textSize="44sp"
             android:gravity="center"
             android:textColor="@color/mfhoom_text_primary" />
     </FrameLayout>
+
+    <!-- 5-Bar Remote Equalizer -->
+    <LinearLayout
+        android:id="@+id/llEqualizerBars"
+        android:layout_width="wrap_content"
+        android:layout_height="28dp"
+        android:orientation="horizontal"
+        android:gravity="bottom|center_horizontal"
+        android:layout_marginBottom="16dp">
+
+        <View android:id="@+id/eqBar1" android:layout_width="6dp" android:layout_height="6dp" android:background="@color/mfhoom_emerald" android:layout_marginEnd="5dp" />
+        <View android:id="@+id/eqBar2" android:layout_width="6dp" android:layout_height="10dp" android:background="@color/mfhoom_emerald" android:layout_marginEnd="5dp" />
+        <View android:id="@+id/eqBar3" android:layout_width="6dp" android:layout_height="14dp" android:background="@color/mfhoom_emerald" android:layout_marginEnd="5dp" />
+        <View android:id="@+id/eqBar4" android:layout_width="6dp" android:layout_height="10dp" android:background="@color/mfhoom_emerald" android:layout_marginEnd="5dp" />
+        <View android:id="@+id/eqBar5" android:layout_width="6dp" android:layout_height="6dp" android:background="@color/mfhoom_emerald" />
+    </LinearLayout>
+
+    <!-- Local Mic Activity Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/bg_card_rounded"
+        android:padding="10dp"
+        android:layout_marginBottom="12dp">
+
+        <TextView
+            android:id="@+id/tvLocalMicLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🎙️ مستوى الميكروفون المحلي:"
+            android:textColor="@color/mfhoom_text_secondary"
+            android:textSize="11sp"
+            android:layout_marginBottom="4dp" />
+
+        <ProgressBar
+            android:id="@+id/pbLocalMicLevel"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="@color/mfhoom_emerald" />
+    </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Incoming Ringing Controls (Accept / Decline) -->
+    <!-- Self-Test Button -->
+    <Button
+        android:id="@+id/btnAudioSelfTest"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:text="🔊 اختبار السماعة والمايك"
+        android:textSize="12sp"
+        android:backgroundTint="@color/mfhoom_surface"
+        android:textColor="@color/mfhoom_secondary"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Incoming Ringing Controls -->
     <LinearLayout
         android:id="@+id/llIncomingCallActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="12dp"
         android:visibility="gone">
 
         <Button
             android:id="@+id/btnAcceptCall"
             android:layout_width="0dp"
-            android:layout_height="58dp"
+            android:layout_height="56dp"
             android:layout_weight="1"
             android:text="📞 رد"
             android:textSize="15sp"
@@ -98,7 +169,7 @@
         <Button
             android:id="@+id/btnDeclineCall"
             android:layout_width="0dp"
-            android:layout_height="58dp"
+            android:layout_height="56dp"
             android:layout_weight="1"
             android:text="📵 رفض"
             android:textSize="15sp"
@@ -119,12 +190,12 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center"
-            android:layout_marginBottom="14dp">
+            android:layout_marginBottom="10dp">
 
             <Button
                 android:id="@+id/btnVoiceMute"
                 android:layout_width="0dp"
-                android:layout_height="56dp"
+                android:layout_height="52dp"
                 android:layout_weight="1"
                 android:text="🎙️ كتم"
                 android:textSize="13sp"
@@ -135,9 +206,9 @@
             <Button
                 android:id="@+id/btnVoiceSpeaker"
                 android:layout_width="0dp"
-                android:layout_height="56dp"
+                android:layout_height="52dp"
                 android:layout_weight="1"
-                android:text="🔊 مكبر الصوت"
+                android:text="🔊 السماعة: خارجي"
                 android:textSize="13sp"
                 android:backgroundTint="@color/mfhoom_surface_card"
                 android:textColor="@color/mfhoom_text_primary" />
@@ -151,9 +222,9 @@
             <Button
                 android:id="@+id/btnVoiceMinimize"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="⬇️ تصغير (استمرار بالخلفية)"
+                android:text="⬇️ تصغير"
                 android:textSize="12sp"
                 android:backgroundTint="@color/mfhoom_surface"
                 android:textColor="@color/mfhoom_secondary"
@@ -162,9 +233,9 @@
             <Button
                 android:id="@+id/btnVoiceHangup"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="📵 إنهاء المكالمة"
+                android:text="📵 إنهاء"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:backgroundTint="@color/mfhoom_error"

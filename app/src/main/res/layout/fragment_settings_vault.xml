@@ -106,6 +106,16 @@
                     android:backgroundTint="@color/mfhoom_emerald"
                     android:textColor="@color/mfhoom_on_primary" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/btnSettingsAudioSelfTest"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:text="🔊 اختبار السماعة والمايك"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_secondary"
+                android:layout_marginTop="10dp" />
         </LinearLayout>
 
         <!-- ── Uninstall-Proof Vault Card ── -->

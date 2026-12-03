@@ -99,9 +99,11 @@ object HybridTransportManager {
     }
 
     fun sendVoiceSignal(context: Context, room: ChatRoom, signalType: String, sdpOrIce: String) {
+        val myDevId = IdentityManager.getDeviceId(context)
         val obj = JSONObject().apply {
-            put("pkt", signalType) // CALL_OFFER, CALL_ANSWER, CALL_DECLINE, CALL_HANGUP
-            put("senderId", IdentityManager.getDeviceId(context))
+            put("pkt", signalType) // CALL_OFFER, CALL_ANSWER, CALL_ICE, CALL_DECLINE, CALL_HANGUP
+            put("senderId", myDevId)
+            put("senderDeviceId", myDevId)
             put("senderName", IdentityManager.getDeviceName(context))
             put("roomId", room.id)
             put("roomName", room.name)
@@ -129,8 +131,10 @@ object HybridTransportManager {
         val ctx = appContext ?: return
         try {
             val obj = JSONObject(jsonStr)
+            val myDevId = IdentityManager.getDeviceId(ctx)
             val senderId = obj.optString("senderId", "")
-            if (senderId == IdentityManager.getDeviceId(ctx)) return // Ignore echo of our own messages
+            val senderDeviceId = obj.optString("senderDeviceId", senderId)
+            if (senderId == myDevId || senderDeviceId == myDevId) return // Ignore self-echo packets
 
             val pkt = obj.optString("pkt", "")
             val senderName = obj.optString("senderName", "مستخدم")
@@ -213,6 +217,12 @@ object HybridTransportManager {
                     val sdp = obj.optString("sdp", "")
                     if (sdp.isNotBlank()) {
                         VoiceCallManager.onIncomingInternetCallAnswer(roomId, sdp)
+                    }
+                }
+                "CALL_ICE" -> {
+                    val iceJson = obj.optString("sdp", "")
+                    if (iceJson.isNotBlank()) {
+                        VoiceCallManager.onIncomingInternetIceCandidate(roomId, iceJson)
                     }
                 }
                 "CALL_DECLINE", "CALL_HANGUP" -> {

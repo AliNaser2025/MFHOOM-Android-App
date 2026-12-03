@@ -2,11 +2,15 @@ package com.mfhoom.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -29,9 +33,17 @@ class VoiceCallActivity : AppCompatActivity() {
         private const val REQ_AUDIO = 4001
     }
 
+    private lateinit var tvDiagnosticStatus: TextView
+    private lateinit var tvAudioDiagnostics: TextView
     private lateinit var tvVoiceRoomName: TextView
     private lateinit var tvVoiceStatus: TextView
     private lateinit var tvVoiceTimer: TextView
+    private lateinit var flSpeakingRing: FrameLayout
+    private lateinit var eqBars: List<View>
+    private lateinit var tvLocalMicLabel: TextView
+    private lateinit var pbLocalMicLevel: ProgressBar
+    private lateinit var btnAudioSelfTest: Button
+
     private lateinit var llIncomingCallActions: LinearLayout
     private lateinit var llActiveCallControls: LinearLayout
     private lateinit var btnAcceptCall: Button
@@ -49,11 +61,25 @@ class VoiceCallActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_VOICE_CALL
         setContentView(R.layout.activity_voice_call)
 
+        tvDiagnosticStatus    = findViewById(R.id.tvDiagnosticStatus)
+        tvAudioDiagnostics    = findViewById(R.id.tvAudioDiagnostics)
         tvVoiceRoomName       = findViewById(R.id.tvVoiceRoomName)
         tvVoiceStatus         = findViewById(R.id.tvVoiceStatus)
         tvVoiceTimer          = findViewById(R.id.tvVoiceTimer)
+        flSpeakingRing        = findViewById(R.id.flSpeakingRing)
+        eqBars = listOf(
+            findViewById(R.id.eqBar1),
+            findViewById(R.id.eqBar2),
+            findViewById(R.id.eqBar3),
+            findViewById(R.id.eqBar4),
+            findViewById(R.id.eqBar5)
+        )
+        tvLocalMicLabel       = findViewById(R.id.tvLocalMicLabel)
+        pbLocalMicLevel       = findViewById(R.id.pbLocalMicLevel)
+        btnAudioSelfTest      = findViewById(R.id.btnAudioSelfTest)
         llIncomingCallActions = findViewById(R.id.llIncomingCallActions)
         llActiveCallControls  = findViewById(R.id.llActiveCallControls)
         btnAcceptCall         = findViewById(R.id.btnAcceptCall)
@@ -92,12 +118,51 @@ class VoiceCallActivity : AppCompatActivity() {
             finish()
         }
 
+        btnAudioSelfTest.setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                VoiceCallManager.runAudioSelfTest(this) { status ->
+                    runOnUiThread {
+                        btnAudioSelfTest.text = status
+                    }
+                }
+            } else {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
+            }
+        }
+
         lifecycleScope.launch {
             VoiceCallManager.callState.collect { st ->
-                tvVoiceStatus.text = st.statusText
+                tvVoiceStatus.text = if (st.isRemoteSpeaking) "يتحدث الآن 🔊" else st.statusText
                 val mins = st.durationSeconds / 60
                 val secs = st.durationSeconds % 60
                 tvVoiceTimer.text = String.format(Locale.US, "%02d:%02d", mins, secs)
+
+                // Diagnostics
+                tvAudioDiagnostics.text = "ICE: ${st.iceState} | ↑ TX: ${st.txKb} KB | ↓ RX: ${st.rxKb} KB"
+                if (st.diagnosticMessage.isNotBlank()) {
+                    tvDiagnosticStatus.text = st.diagnosticMessage
+                    tvDiagnosticStatus.setTextColor(
+                        if (st.isDiagnosticHealthy) Color.parseColor("#25D366") else Color.parseColor("#F59E0B")
+                    )
+                }
+
+                // Remote Speaking Ring & Equalizer Animation
+                flSpeakingRing.setBackgroundResource(
+                    if (st.isRemoteSpeaking) R.drawable.bg_voice_pill else R.drawable.bg_card_elevated
+                )
+                updateEqualizerBars(st.isRemoteSpeaking, st.remoteAudioLevel)
+
+                // Local Mic Bar
+                if (st.isMuted) {
+                    tvLocalMicLabel.text = "🔇 الميكروفون مكتوم"
+                    pbLocalMicLevel.progress = 0
+                    pbLocalMicLevel.progressTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
+                } else {
+                    val pct = (st.localAudioLevel * 250f).toInt().coerceIn(4, 100)
+                    tvLocalMicLabel.text = "🎙️ الميكروفون نشط ($pct%)"
+                    pbLocalMicLevel.progress = pct
+                    pbLocalMicLevel.progressTintList = ColorStateList.valueOf(Color.parseColor("#25D366"))
+                }
 
                 if (st.isIncomingRinging) {
                     llIncomingCallActions.visibility = View.VISIBLE
@@ -127,6 +192,21 @@ class VoiceCallActivity : AppCompatActivity() {
             } else {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
             }
+        }
+    }
+
+    private fun updateEqualizerBars(speaking: Boolean, level: Float) {
+        val density = resources.displayMetrics.density
+        val multipliers = listOf(0.6f, 0.9f, 1.2f, 0.85f, 0.55f)
+        eqBars.forEachIndexed { idx, bar ->
+            val lp = bar.layoutParams
+            val targetDp = if (speaking) {
+                (8f + (level * 120f * multipliers[idx])).coerceIn(8f, 28f)
+            } else {
+                5f
+            }
+            lp.height = (targetDp * density).toInt()
+            bar.layoutParams = lp
         }
     }
 

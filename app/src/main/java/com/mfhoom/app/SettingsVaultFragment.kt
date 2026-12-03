@@ -21,6 +21,7 @@ class SettingsVaultFragment : Fragment() {
     private lateinit var btnVaultSwitchLanguage: Button
     private lateinit var etCustomBrokerUrl: EditText
     private lateinit var btnSaveBrokerUrl: Button
+    private lateinit var btnSettingsAudioSelfTest: Button
 
     private lateinit var tvVaultPathStatus: TextView
     private lateinit var btnGrantVaultPermission: Button
@@ -43,8 +44,9 @@ class SettingsVaultFragment : Fragment() {
         btnOpenAccountsVault   = view.findViewById(R.id.btnOpenAccountsVault)
         btnOpenDownloadHistory = view.findViewById(R.id.btnOpenDownloadHistory)
         btnVaultSwitchLanguage = view.findViewById(R.id.btnVaultSwitchLanguage)
-        etCustomBrokerUrl      = view.findViewById(R.id.etCustomBrokerUrl)
-        btnSaveBrokerUrl       = view.findViewById(R.id.btnSaveBrokerUrl)
+        etCustomBrokerUrl        = view.findViewById(R.id.etCustomBrokerUrl)
+        btnSaveBrokerUrl         = view.findViewById(R.id.btnSaveBrokerUrl)
+        btnSettingsAudioSelfTest = view.findViewById(R.id.btnSettingsAudioSelfTest)
 
         tvVaultPathStatus       = view.findViewById(R.id.tvVaultPathStatus)
         btnGrantVaultPermission = view.findViewById(R.id.btnGrantVaultPermission)
@@ -79,6 +81,14 @@ class SettingsVaultFragment : Fragment() {
                 Toast.makeText(ctx, "✅ تم تحديث خادم الربط وإعادة الاتصال", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(ctx, "يجب أن يبدأ الرابط بـ wss:// أو ws://", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnSettingsAudioSelfTest.setOnClickListener {
+            VoiceCallManager.runAudioSelfTest(ctx) { status ->
+                activity?.runOnUiThread {
+                    btnSettingsAudioSelfTest.text = status
+                }
             }
         }
 
