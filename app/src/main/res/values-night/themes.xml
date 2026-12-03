@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MFHOOMApp" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/mfhoom_blurple</item>
+        <item name="colorPrimaryVariant">@color/mfhoom_blurple_dark</item>
+        <item name="colorOnPrimary">@color/mfhoom_text_primary</item>
+
+        <item name="colorSecondary">@color/mfhoom_primary</item>
+        <item name="colorSecondaryVariant">@color/mfhoom_primary_variant</item>
+        <item name="colorOnSecondary">@color/mfhoom_on_primary</item>
+
+        <item name="colorSurface">@color/mfhoom_surface</item>
+        <item name="colorOnSurface">@color/mfhoom_on_surface</item>
+        <item name="android:colorBackground">@color/mfhoom_bg_dark</item>
+        <item name="android:windowBackground">@color/mfhoom_bg_dark</item>
+        <item name="android:statusBarColor">@color/mfhoom_surface_rail</item>
+        <item name="android:navigationBarColor">@color/mfhoom_surface</item>
+
+        <item name="android:textColorPrimary">@color/mfhoom_text_primary</item>
+        <item name="android:textColorSecondary">@color/mfhoom_text_secondary</item>
+
+        <item name="colorError">@color/mfhoom_error</item>
+        <item name="colorOnError">@color/mfhoom_on_error</item>
+    </style>
+</resources>

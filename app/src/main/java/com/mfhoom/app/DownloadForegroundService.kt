@@ -77,11 +77,13 @@ class DownloadForegroundService : Service() {
                 putExtra(EXTRA_COOKIES_PATH, cookiesPath)
                 putExtra(EXTRA_TARGET_DIR, targetDir)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Throwable) {}
         }
 
         fun cancelDownload(context: Context) {

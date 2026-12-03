@@ -23,11 +23,13 @@ class VoiceCallService : Service() {
             val intent = Intent(context, VoiceCallService::class.java).apply {
                 putExtra(EXTRA_ROOM_NAME, roomName)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Throwable) {}
         }
 
         fun stopService(context: Context) {

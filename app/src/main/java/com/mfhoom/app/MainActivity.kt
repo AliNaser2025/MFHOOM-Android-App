@@ -59,21 +59,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val currentLocales = AppCompatDelegate.getApplicationLocales()
-        if (currentLocales.isEmpty) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ar"))
+        val localePrefs = getSharedPreferences("mfhoom_v4_prefs", Context.MODE_PRIVATE)
+        if (!localePrefs.getBoolean("locale_initialized_v4", false)) {
+            localePrefs.edit().putBoolean("locale_initialized_v4", true).apply()
+            val currentLocales = AppCompatDelegate.getApplicationLocales()
+            if (currentLocales.isEmpty) {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("ar"))
+            }
         }
 
         super.onCreate(savedInstanceState)
-
-        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                runOnUiThread { showErrorScreen(throwable) }
-            } catch (_: Throwable) {
-                defaultHandler?.uncaughtException(thread, throwable)
-            }
-        }
 
         try {
             setContentView(R.layout.activity_main)
@@ -98,9 +93,7 @@ class MainActivity : AppCompatActivity() {
 
             observeVoiceCallBar()
             observeTransportStatus()
-            initPythonRuntime()
             restorePersistentVaultOnLaunch()
-            BackgroundSyncService.start(applicationContext)
             handleDeepLinkIntent(intent)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

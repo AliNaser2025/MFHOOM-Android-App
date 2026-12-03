@@ -7,6 +7,7 @@ import androidx.security.crypto.MasterKeys
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.KeyStore
 import java.util.UUID
 
 data class Account(
@@ -20,23 +21,43 @@ data class Account(
 
 class AccountsManager(private val appContext: Context) {
 
-    private val prefs: SharedPreferences
+    companion object {
+        private const val ENCRYPTED_PREFS_NAME = "mfhoom_secure_accounts"
+        private const val MASTER_KEY_ALIAS = "_androidx_security_master_key_"
+    }
 
-    init {
-        prefs = try {
-            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-            EncryptedSharedPreferences.create(
-                "mfhoom_secure_accounts",
-                masterKeyAlias,
-                appContext,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (e: Exception) {
-            appContext.getSharedPreferences("mfhoom_accounts_fallback", Context.MODE_PRIVATE)
-        } catch (t: Throwable) {
-            appContext.getSharedPreferences("mfhoom_accounts_fallback", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = createSafeEncryptedPrefs(appContext)
+
+    private fun createSafeEncryptedPrefs(context: Context): SharedPreferences {
+        return try {
+            buildEncryptedPrefs(context)
+        } catch (_: Throwable) {
+            // Reinstall over older APK can invalidate KeyStore key (AEADBadTagException / KeyStoreException).
+            // Clear corrupted encrypted prefs XML + KeyStore alias and recreate cleanly once.
+            try {
+                val prefsDir = File(context.filesDir.parentFile, "shared_prefs")
+                File(prefsDir, "$ENCRYPTED_PREFS_NAME.xml").delete()
+                val ks = KeyStore.getInstance("AndroidKeyStore")
+                ks.load(null)
+                if (ks.containsAlias(MASTER_KEY_ALIAS)) {
+                    ks.deleteEntry(MASTER_KEY_ALIAS)
+                }
+                buildEncryptedPrefs(context)
+            } catch (_: Throwable) {
+                context.getSharedPreferences("mfhoom_accounts_fallback", Context.MODE_PRIVATE)
+            }
         }
+    }
+
+    private fun buildEncryptedPrefs(context: Context): SharedPreferences {
+        val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+        return EncryptedSharedPreferences.create(
+            ENCRYPTED_PREFS_NAME,
+            masterKeyAlias,
+            context,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     }
 
     fun saveAccounts(accounts: List<Account>) {
@@ -57,21 +78,23 @@ class AccountsManager(private val appContext: Context) {
 
     fun loadAccounts(): MutableList<Account> {
         val json = prefs.getString("accounts_json", "[]") ?: "[]"
-        val arr = JSONArray(json)
         val list = mutableListOf<Account>()
-        for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
-            list.add(
-                Account(
-                    id        = obj.optString("id", UUID.randomUUID().toString()),
-                    platform  = obj.optString("platform"),
-                    username  = obj.optString("username"),
-                    password  = obj.optString("password"),
-                    notes     = obj.optString("notes"),
-                    createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+        try {
+            val arr = JSONArray(json)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    Account(
+                        id        = obj.optString("id", UUID.randomUUID().toString()),
+                        platform  = obj.optString("platform"),
+                        username  = obj.optString("username"),
+                        password  = obj.optString("password"),
+                        notes     = obj.optString("notes"),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                    )
                 )
-            )
-        }
+            }
+        } catch (_: Throwable) {}
         return list
     }
 
@@ -79,10 +102,12 @@ class AccountsManager(private val appContext: Context) {
         val wrapper = JSONObject()
         wrapper.put("version", 2)
         wrapper.put("accounts", JSONArray(prefs.getString("accounts_json", "[]") ?: "[]"))
-        val cookiesFile = File(appContext.filesDir, "cookies.txt")
-        if (cookiesFile.exists()) {
-            wrapper.put("cookies_txt", cookiesFile.readText(Charsets.UTF_8))
-        }
+        try {
+            val cookiesFile = File(appContext.filesDir, "cookies.txt")
+            if (cookiesFile.exists()) {
+                wrapper.put("cookies_txt", cookiesFile.readText(Charsets.UTF_8))
+            }
+        } catch (_: Throwable) {}
         return wrapper.toString(2)
     }
 
@@ -103,7 +128,7 @@ class AccountsManager(private val appContext: Context) {
                 }
                 true
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
     }
