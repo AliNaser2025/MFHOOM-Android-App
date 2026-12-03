@@ -160,6 +160,14 @@ object LocalTransferServer {
                         }.toString()
                         newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", json)
                     }
+                    method == Method.POST && uri == "/api/voice_signal" -> {
+                        val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+                        val body = readStreamString(session.inputStream, contentLength)
+                        val respJson = appContext?.let {
+                            VoiceCallManager.handleIncomingVoiceSignal(it, senderIp, body)
+                        } ?: """{"status":"error"}"""
+                        newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", respJson)
+                    }
                     method == Method.GET && uri == "/" -> {
                         serveWebDashboard()
                     }
@@ -275,6 +283,19 @@ object LocalTransferServer {
                 title = "📋 تم استلام نص من $senderName",
                 message = textContent.take(120)
             )
+            val dm = ChatRepository.createRoom(ctx, senderName, isGroup = false, peerIp = senderIp)
+            ChatRepository.addMessage(
+                ctx,
+                ChatMessage(
+                    roomId = dm.id,
+                    channelName = "# محادثة مباشرة",
+                    senderId = senderIp,
+                    senderName = senderName,
+                    text = textContent,
+                    mediaType = ChatMessageType.TEXT,
+                    isOutgoing = false
+                )
+            )
         }
         onMessageReceivedListener?.invoke(senderName, textContent)
     }
@@ -299,6 +320,27 @@ object LocalTransferServer {
                 title = "📥 تم استلام ملف: ${targetFile.name}",
                 message = "من $senderIp • الحجم: ${formatSize(bytesReadTotal)}",
                 fileToOpen = targetFile
+            )
+            val msgType = when {
+                ext in setOf("mp4", "mkv", "webm", "avi", "mov") -> ChatMessageType.VIDEO
+                ext in setOf("mp3", "m4a", "wav", "ogg") -> ChatMessageType.AUDIO
+                ext in setOf("jpg", "jpeg", "png", "webp", "gif") -> ChatMessageType.IMAGE
+                else -> ChatMessageType.VIDEO
+            }
+            val dm = ChatRepository.createRoom(ctx, senderIp, isGroup = false, peerIp = senderIp)
+            ChatRepository.addMessage(
+                ctx,
+                ChatMessage(
+                    roomId = dm.id,
+                    channelName = "# محادثة مباشرة",
+                    senderId = senderIp,
+                    senderName = senderIp,
+                    text = targetFile.name,
+                    mediaType = msgType,
+                    mediaPath = targetFile.absolutePath,
+                    mediaSize = bytesReadTotal,
+                    isOutgoing = false
+                )
             )
         }
         onFileReceivedListener?.invoke(targetFile, senderIp)

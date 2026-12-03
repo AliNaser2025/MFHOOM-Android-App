@@ -10,8 +10,8 @@ android {
         applicationId = "com.mfhoom.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
@@ -32,6 +32,8 @@ android {
 }
 
 dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.0")
     implementation("androidx.fragment:fragment-ktx:1.8.4")
@@ -56,7 +58,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
 
-    // Embedded HTTP Server & Serverless WebRTC P2P
+    // Embedded HTTP Server & Serverless WebRTC P2P + Voice
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("io.getstream:stream-webrtc-android:1.2.2")
 }

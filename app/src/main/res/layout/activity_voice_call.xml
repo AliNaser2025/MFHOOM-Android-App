@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:background="@color/mfhoom_bg_dark"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🔊 مكالمة صوتية فقط (WebRTC Audio)"
+        android:textColor="@color/mfhoom_primary"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/tvVoiceRoomName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="الغرفة الصوتية"
+        android:textColor="@color/mfhoom_text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/tvVoiceStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="جاري الاتصال..."
+        android:textColor="@color/mfhoom_text_secondary"
+        android:textSize="13sp"
+        android:gravity="center"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/tvVoiceTimer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="00:00"
+        android:textColor="@color/mfhoom_secondary"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="36dp" />
+
+    <!-- Speaking Ring Avatar -->
+    <FrameLayout
+        android:id="@+id/flSpeakingRing"
+        android:layout_width="160dp"
+        android:layout_height="160dp"
+        android:background="@drawable/bg_voice_pill"
+        android:padding="12dp"
+        android:layout_marginBottom="40dp">
+
+        <TextView
+            android:id="@+id/tvVoiceAvatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_circle_avatar"
+            android:text="🎙️"
+            android:textSize="48sp"
+            android:gravity="center"
+            android:textColor="@color/mfhoom_text_primary" />
+    </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Call Controls -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginBottom="16dp">
+
+        <Button
+            android:id="@+id/btnVoiceMute"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="🎙️ كتم"
+            android:textSize="13sp"
+            android:backgroundTint="@color/mfhoom_surface_card"
+            android:textColor="@color/mfhoom_text_primary"
+            android:layout_marginEnd="8dp" />
+
+        <Button
+            android:id="@+id/btnVoiceSpeaker"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="🔊 مكبر الصوت"
+            android:textSize="13sp"
+            android:backgroundTint="@color/mfhoom_surface_card"
+            android:textColor="@color/mfhoom_text_primary" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnVoiceMinimize"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="⬇️ تصغير (استمرار بالخلفية)"
+            android:textSize="12sp"
+            android:backgroundTint="@color/mfhoom_surface"
+            android:textColor="@color/mfhoom_secondary"
+            android:layout_marginEnd="8dp" />
+
+        <Button
+            android:id="@+id/btnVoiceHangup"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="📵 إنهاء المكالمة"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:backgroundTint="@color/mfhoom_error"
+            android:textColor="@color/mfhoom_on_error" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark Terminal Aesthetic -->
-    <color name="mfhoom_bg_dark">#0B0F14</color>
-    <color name="mfhoom_surface">#121821</color>
-    <color name="mfhoom_surface_card">#18202C</color>
+    <!-- Discord + Telegram Material 3 Dark Palette -->
+    <color name="mfhoom_bg_dark">#0D1117</color>
+    <color name="mfhoom_surface">#161B22</color>
+    <color name="mfhoom_surface_card">#1F2937</color>
+    <color name="mfhoom_surface_rail">#0A0E14</color>
     <color name="mfhoom_on_surface">#FFFFFF</color>
 
-    <!-- Primary Neon Terminal Green -->
+    <!-- Discord Blurple + Emerald Accents -->
+    <color name="mfhoom_blurple">#5865F2</color>
+    <color name="mfhoom_blurple_dark">#4752C4</color>
     <color name="mfhoom_primary">#00E676</color>
     <color name="mfhoom_primary_variant">#00C853</color>
     <color name="mfhoom_on_primary">#06140D</color>
 
-    <!-- Secondary / Accent -->
+    <!-- Secondary / Info -->
     <color name="mfhoom_secondary">#00B0FF</color>
     <color name="mfhoom_secondary_variant">#0091EA</color>
     <color name="mfhoom_on_secondary">#06140D</color>
@@ -26,6 +29,7 @@
     <color name="mfhoom_on_error">#FFFFFF</color>
     <color name="mfhoom_success">#00E676</color>
     <color name="mfhoom_warning">#F59E0B</color>
+    <color name="mfhoom_voice_green">#23A55A</color>
 
     <!-- YouTube Brand -->
     <color name="mfhoom_youtube_red">#EF4444</color>

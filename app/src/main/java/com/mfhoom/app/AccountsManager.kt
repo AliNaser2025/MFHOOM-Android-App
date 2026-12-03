@@ -52,6 +52,7 @@ class AccountsManager(private val appContext: Context) {
             arr.put(obj)
         }
         prefs.edit().putString("accounts_json", arr.toString()).apply()
+        PersistentVaultManager.saveDbJson(appContext, "accounts.json", exportToJson())
     }
 
     fun loadAccounts(): MutableList<Account> {

@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/nav_rooms"
+        android:icon="@drawable/ic_rooms"
+        android:title="@string/tab_rooms" />
+    <item
         android:id="@+id/nav_downloader"
-        android:icon="@drawable/ic_tab_download"
+        android:icon="@drawable/ic_download_modern"
         android:title="@string/tab_downloader" />
     <item
-        android:id="@+id/nav_accounts"
-        android:icon="@drawable/ic_tab_accounts"
-        android:title="@string/tab_accounts" />
-    <item
         android:id="@+id/nav_pcsync"
-        android:icon="@drawable/ic_tab_sync"
+        android:icon="@drawable/ic_sync_radar"
         android:title="@string/tab_pcsync" />
     <item
-        android:id="@+id/nav_history"
-        android:icon="@drawable/ic_tab_history"
-        android:title="@string/tab_history" />
+        android:id="@+id/nav_storage"
+        android:icon="@drawable/ic_storage_clean"
+        android:title="@string/tab_storage" />
+    <item
+        android:id="@+id/nav_accounts"
+        android:icon="@drawable/ic_vault_restore"
+        android:title="@string/tab_accounts" />
 </menu>

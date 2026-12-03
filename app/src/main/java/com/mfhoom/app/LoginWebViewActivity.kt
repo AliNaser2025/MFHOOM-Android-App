@@ -314,6 +314,8 @@ class LoginWebViewActivity : AppCompatActivity() {
                 .putString("saved_cookies_path", cookiesFile.absolutePath)
                 .apply()
 
+            PersistentVaultManager.syncCookiesToVault(this)
+
             val hasYoutubeAuth = cookieMap.keys.any { it.contains("LOGIN_INFO") || it.contains("__Secure-3PSID") || it.contains("SID") }
             val confirmationMsg = if (hasYoutubeAuth) {
                 "✅ تم حفظ ${cookieMap.size} كوكيز مع تأكيد تسجيل يوتيوب!"

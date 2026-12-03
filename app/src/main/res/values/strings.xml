@@ -1,52 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MFHOOM V2</string>
-    <string name="tab_downloader">تحميل</string>
-    <string name="tab_accounts">حسابات</string>
-    <string name="tab_pcsync">مزامنة</string>
-    <string name="tab_history">السجل</string>
+    <string name="app_name">MFHOOM V3</string>
+    <string name="tab_rooms">Rooms</string>
+    <string name="tab_downloader">Download</string>
+    <string name="tab_pcsync">Sync</string>
+    <string name="tab_storage">Storage</string>
+    <string name="tab_accounts">Vault</string>
 
-    <string name="paste_url_hint">الصق رابط الفيديو أو الصوت أو الصورة هنا...</string>
-    <string name="btn_download">بدء التحميل</string>
-    <string name="btn_pick_cookies">اختيار cookies.txt</string>
-    <string name="no_cookies">لا يوجد ملف cookies</string>
-    <string name="btn_add_account">+ إضافة حساب</string>
-    <string name="no_accounts">لا توجد حسابات محفوظة</string>
-    <string name="btn_export">تصدير</string>
-    <string name="btn_import">استيراد</string>
-    <string name="server_url_hint">http://192.168.1.x:8765</string>
-    <string name="btn_scan_qr">مسح QR</string>
-    <string name="btn_ping">فحص الاتصال</string>
-    <string name="btn_open_browser">فتح في المتصفح</string>
-    <string name="btn_use_url">استخدام هذا الرابط</string>
-    <string name="cancel">إلغاء</string>
-    <string name="save">حفظ</string>
-    <string name="delete">حذف</string>
-    <string name="edit">تعديل</string>
-    <string name="copy">نسخ</string>
-    <string name="platform_hint">المنصة (مثال: YouTube)</string>
-    <string name="username_hint">البريد / اسم المستخدم</string>
-    <string name="password_hint">كلمة المرور</string>
-    <string name="notes_hint">ملاحظات (اختياري)</string>
+    <string name="lang_switch_label">العربية</string>
+    <string name="voice_bar_connected">Voice Connected</string>
+    <string name="voice_bar_return">Open Call</string>
 
-    <!-- UI & Features -->
-    <string name="btn_paste">📋 لصق</string>
+    <!-- Downloader -->
+    <string name="paste_url_hint">Paste video, audio, or image link here...</string>
+    <string name="btn_download">Start Download</string>
+    <string name="btn_pick_cookies">Pick cookies.txt</string>
+    <string name="no_cookies">No cookies file selected</string>
+    <string name="btn_paste">Paste</string>
     <string name="btn_clear">✕</string>
-    <string name="btn_open_login">🌐 فتح نافذة الدخول</string>
-    <string name="btn_copy_email">نسخ الإيميل</string>
-    <string name="btn_copy_password">نسخ الباسورد</string>
-    <string name="btn_autofill">⚡ تعبئة تلقائية</string>
-    <string name="btn_save_cookies">✅ حفظ الجلسة والكوكيز (cookies.txt)</string>
-    <string name="cookies_ready_from_account">✅ ملف cookies جاهز من الحساب</string>
 
-    <!-- History Tab -->
-    <string name="no_history">لا يوجد عناصر في السجل حتى الآن</string>
-    <string name="clear_history">مسح السجل</string>
-    <string name="open_file">تشغيل</string>
-    <string name="open_folder">📂 فتح المكان</string>
-    <string name="confirm_clear_history">هل تريد مسح سجل التحميلات والمزامنة بالكامل؟</string>
+    <!-- Accounts -->
+    <string name="btn_add_account">+ Add Account</string>
+    <string name="no_accounts">No saved accounts</string>
+    <string name="btn_export">Export</string>
+    <string name="btn_import">Import</string>
+    <string name="platform_hint">Platform (e.g., YouTube)</string>
+    <string name="username_hint">Email / Username</string>
+    <string name="password_hint">Password</string>
+    <string name="notes_hint">Notes (optional)</string>
+    <string name="btn_open_login">Open Login Window</string>
+    <string name="btn_copy_email">Copy Email</string>
+    <string name="btn_copy_password">Copy Password</string>
+    <string name="btn_autofill">Auto Fill</string>
+    <string name="btn_save_cookies">Save Session &amp; Cookies</string>
+    <string name="cookies_ready_from_account">Cookies ready from account</string>
 
-    <!-- Notification -->
-    <string name="download_channel_name">تحميلات مفهوم V2</string>
-    <string name="download_channel_desc">إشعارات حالة تحميل الفيديوهات والصور في الخلفية</string>
+    <!-- Sync -->
+    <string name="server_url_hint">http://192.168.1.x:8765</string>
+    <string name="btn_scan_qr">Scan QR</string>
+    <string name="btn_ping">Ping</string>
+    <string name="btn_open_browser">Open Browser</string>
+    <string name="btn_use_url">Use URL</string>
+
+    <!-- Common -->
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="copy">Copy</string>
+
+    <!-- History & Storage -->
+    <string name="no_history">No history items yet</string>
+    <string name="clear_history">Clear History</string>
+    <string name="open_file">Play</string>
+    <string name="open_folder">Open Folder</string>
+    <string name="confirm_clear_history">Clear all download and transfer history?</string>
+
+    <!-- Notifications -->
+    <string name="download_channel_name">MFHOOM V3 Downloads</string>
+    <string name="download_channel_desc">Background download progress notifications</string>
+    <string name="voice_channel_name">MFHOOM Voice Calls</string>
+    <string name="voice_channel_desc">Active WebRTC voice call notifications</string>
 </resources>
