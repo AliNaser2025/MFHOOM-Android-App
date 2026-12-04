@@ -18,10 +18,12 @@ object RollbackManager {
 
     private const val PREFS_NAME = "mfhoom_updater_prefs"
     private const val KEY_PREV_CODE = "previous_working_version_code"
+    private const val KEY_PREV_RUN = "previous_working_build_run"
     private const val KEY_PREV_NAME = "previous_working_version_name"
     private const val KEY_PENDING_TARGET_CODE = "pending_target_version_code"
     private const val KEY_PENDING_VERIFY = "update_pending_verify"
     private const val KEY_BLOCKED_BROKEN = "blocked_broken_version"
+    private const val KEY_BLOCKED_BROKEN_RUN = "blocked_broken_build_run"
     private const val KEY_ROLLBACK_REQUIRED = "rollback_required"
 
     fun getUpdatesDir(context: Context): File {
@@ -50,6 +52,7 @@ object RollbackManager {
 
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putInt(KEY_PREV_CODE, BuildConfig.VERSION_CODE)
+                .putInt(KEY_PREV_RUN, BuildConfig.BUILD_RUN)
                 .putString(KEY_PREV_NAME, BuildConfig.VERSION_NAME)
                 .putInt(KEY_PENDING_TARGET_CODE, targetVersionCode)
                 .putBoolean(KEY_PENDING_VERIFY, true)
@@ -120,16 +123,19 @@ object RollbackManager {
             if (prefs.getBoolean(KEY_PENDING_VERIFY, false)) {
                 prefs.edit()
                     .putInt(KEY_BLOCKED_BROKEN, BuildConfig.VERSION_CODE)
+                    .putInt(KEY_BLOCKED_BROKEN_RUN, BuildConfig.BUILD_RUN)
                     .putBoolean(KEY_ROLLBACK_REQUIRED, true)
                     .commit()
             }
         } catch (_: Throwable) {}
     }
 
-    fun isVersionBlocked(context: Context, remoteVersionCode: Int): Boolean {
+    fun isVersionBlocked(context: Context, remoteVersionCode: Int, remoteBuildRun: Int = 0): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val blocked = prefs.getInt(KEY_BLOCKED_BROKEN, -1)
-        return blocked > 0 && remoteVersionCode == blocked
+        if (blocked <= 0 || remoteVersionCode != blocked) return false
+        val blockedRun = prefs.getInt(KEY_BLOCKED_BROKEN_RUN, 0)
+        return remoteBuildRun == 0 || blockedRun == 0 || remoteBuildRun <= blockedRun
     }
 
     fun checkPendingVerificationOnLaunch(activity: Activity) {
@@ -137,6 +143,7 @@ object RollbackManager {
         val rollbackRequired = prefs.getBoolean(KEY_ROLLBACK_REQUIRED, false)
         val pendingVerify = prefs.getBoolean(KEY_PENDING_VERIFY, false)
         val prevCode = prefs.getInt(KEY_PREV_CODE, 0)
+        val prevRun = prefs.getInt(KEY_PREV_RUN, 0)
 
         if (rollbackRequired) {
             AlertDialog.Builder(activity)
@@ -153,7 +160,7 @@ object RollbackManager {
             return
         }
 
-        if (pendingVerify && BuildConfig.VERSION_CODE != prevCode) {
+        if (pendingVerify && (BuildConfig.VERSION_CODE != prevCode || BuildConfig.BUILD_RUN != prevRun)) {
             UpdateVerificationDialog.show(activity)
         }
     }
@@ -162,6 +169,7 @@ object RollbackManager {
         val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putInt(KEY_BLOCKED_BROKEN, BuildConfig.VERSION_CODE)
+            .putInt(KEY_BLOCKED_BROKEN_RUN, BuildConfig.BUILD_RUN)
             .putBoolean(KEY_PENDING_VERIFY, false)
             .putBoolean(KEY_ROLLBACK_REQUIRED, false)
             .apply()

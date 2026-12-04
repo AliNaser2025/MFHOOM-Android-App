@@ -21,7 +21,7 @@ object UpdateVerificationDialog {
         AlertDialog.Builder(activity)
             .setTitle("✅ تم التحديث بنجاح! هل كل حاجة تمام؟")
             .setMessage(
-                "أنت الآن على الإصدار v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}).\n\n" +
+                "أنت الآن على الإصدار v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • Run #${BuildConfig.BUILD_RUN}).\n\n" +
                 "يمكنك تجربة التطبيق بحرية لمدة 15 ثانية قبل حذف النسخة الاحتياطية القديمة، أو التراجع فوراً في حال وجود أي مشكلة."
             )
             .setCancelable(false)

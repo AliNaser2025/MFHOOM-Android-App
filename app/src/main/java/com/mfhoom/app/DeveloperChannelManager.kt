@@ -209,7 +209,8 @@ object DeveloperChannelManager {
         container.addView(swChannel)
 
         val tvInfo = TextView(activity).apply {
-            text = "القناة العامة (latest) تصل لكل المستخدمين.\nقناة المطور (dev-staging) تصل لهذا الهاتف فقط للاختبار قبل الاعتماد."
+            text = "الإصدار الحالي المثبت: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • Run #${BuildConfig.BUILD_RUN})\n" +
+                "القناة العامة (latest) تصل لكل المستخدمين.\nقناة المطور (dev-staging) تصل لهذا الهاتف فقط للاختبار قبل الاعتماد."
             textSize = 12f
             setPadding(0, 0, 0, 16)
         }

@@ -215,7 +215,8 @@ class SettingsVaultFragment : Fragment() {
         val ctx = context ?: return
         val isDev = DeveloperChannelManager.isDevStagingEnabled(ctx)
         val chBadge = if (isDev) " • 🧪 قناة المطور (dev-staging)" else " • 🌍 القناة العامة"
-        tvAppVersionHeader.text = "إصدار التطبيق: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})$chBadge"
+        tvAppVersionHeader.text =
+            "إصدار التطبيق: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • Run #${BuildConfig.BUILD_RUN})$chBadge"
     }
 
     private fun refreshStorageUi() {

@@ -34,6 +34,9 @@ jobs:
 
       - name: Extract Semantic Version & Generate version.json
         id: version
+        env:
+          BUILD_RUN: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PYEOF'
           import json, os, re
@@ -44,6 +47,8 @@ jobs:
           patch = int(re.search(r"val\s+verPatch\s*=\s*(\d+)", txt).group(1))
           ver_name = f"{major}.{minor}.{patch}"
           ver_code = major * 10000 + minor * 100 + patch
+          build_run = int(os.environ.get("BUILD_RUN", "0") or 0)
+          commit_sha = os.environ.get("COMMIT_SHA", "")
           os.makedirs("dist", exist_ok=True)
           meta = {
               "versionCode": ver_code,
@@ -51,6 +56,8 @@ jobs:
               "major": major,
               "minor": minor,
               "patch": patch,
+              "buildRun": build_run,
+              "commitSha": commit_sha,
               "schemaVersion": 10,
               "apkUrl": "https://github.com/AliNaser2025/MFHOOM-Android-App/releases/download/latest/MFHOOM-App-latest.apk",
               "devApkUrl": "https://github.com/AliNaser2025/MFHOOM-Android-App/releases/download/dev-staging/MFHOOM-App-dev.apk",
@@ -63,7 +70,8 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"version_name={ver_name}\n")
               out.write(f"version_code={ver_code}\n")
-          print("Parsed version:", ver_name, ver_code)
+              out.write(f"build_run={build_run}\n")
+          print("Parsed version:", ver_name, ver_code, "buildRun:", build_run, "sha:", commit_sha[:8])
           PYEOF
 
       - name: Accept Android SDK Licenses
@@ -83,7 +91,7 @@ jobs:
             gradle wrapper --gradle-version 8.7
           fi
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug -PbuildRun=${{ github.run_number }}
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/MFHOOM-App-dev.apk
 

@@ -1,6 +1,6 @@
 val verMajor = 5
 val verMinor = 5
-val verPatch = 0
+val verPatch = 1
 
 plugins {
     id("com.android.application")
@@ -26,6 +26,10 @@ android {
         targetSdk = 34
         versionCode = verMajor * 10000 + verMinor * 100 + verPatch
         versionName = "$verMajor.$verMinor.$verPatch"
+        val ciBuildRun = project.findProperty("buildRun")?.toString()?.toIntOrNull()
+            ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+            ?: 0
+        buildConfigField("int", "BUILD_RUN", "$ciBuildRun")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

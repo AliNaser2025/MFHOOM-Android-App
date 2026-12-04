@@ -29,6 +29,8 @@ data class RemoteVersionInfo(
     val major: Int,
     val minor: Int,
     val patch: Int,
+    val buildRun: Int,
+    val commitSha: String,
     val schemaVersion: Int,
     val apkUrl: String,
     val devApkUrl: String,
@@ -64,10 +66,12 @@ object InAppUpdateManager {
     fun classifyUpdate(remote: RemoteVersionInfo): String {
         val (localMajor, localMinor, localPatch) = parseLocalVersionTriple()
         return when {
-            remote.major > localMajor -> "🏗️ تحديث رئيسي في البنية الكاملة (v${remote.versionName})"
-            remote.minor > localMinor -> "✨ تحديث إضافة مميزات جديدة (v${remote.versionName})"
-            remote.patch > localPatch -> "🛠️ تحديث تصحيح أخطاء وتحسين الأداء (v${remote.versionName})"
-            else -> "🔄 تحديث جديد (v${remote.versionName})"
+            remote.major > localMajor -> "🏗️ تحديث رئيسي في البنية الكاملة (v${remote.versionName} • Run #${remote.buildRun})"
+            remote.minor > localMinor -> "✨ تحديث إضافة مميزات جديدة (v${remote.versionName} • Run #${remote.buildRun})"
+            remote.patch > localPatch -> "🛠️ تحديث تصحيح أخطاء وتحسين الأداء (v${remote.versionName} • Run #${remote.buildRun})"
+            remote.versionCode == BuildConfig.VERSION_CODE && remote.buildRun > BuildConfig.BUILD_RUN ->
+                "🚀 بناء جديد متاح (v${remote.versionName} • Run #${remote.buildRun})"
+            else -> "🔄 تحديث جديد (v${remote.versionName} • Run #${remote.buildRun})"
         }
     }
 
@@ -84,8 +88,9 @@ object InAppUpdateManager {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val req = Request.Builder()
-                    .url("$url?ts=${System.currentTimeMillis()}")
-                    .header("Cache-Control", "no-cache")
+                    .url("$url?t=${System.currentTimeMillis()}")
+                    .header("Cache-Control", "no-cache, no-store, must-revalidate")
+                    .header("Pragma", "no-cache")
                     .build()
                 val resp = client.newCall(req).execute()
                 if (!resp.isSuccessful) {
@@ -107,6 +112,8 @@ object InAppUpdateManager {
                 val maj = obj.optInt("major", parts.getOrNull(0)?.toIntOrNull() ?: 0)
                 val min = obj.optInt("minor", parts.getOrNull(1)?.toIntOrNull() ?: 0)
                 val pat = obj.optInt("patch", parts.getOrNull(2)?.toIntOrNull() ?: 0)
+                val bRun = obj.optInt("buildRun", 0)
+                val cSha = obj.optString("commitSha", "")
 
                 val info = RemoteVersionInfo(
                     versionCode = vCode,
@@ -114,6 +121,8 @@ object InAppUpdateManager {
                     major = maj,
                     minor = min,
                     patch = pat,
+                    buildRun = bRun,
+                    commitSha = cSha,
                     schemaVersion = obj.optInt("schemaVersion", 10),
                     apkUrl = obj.optString("apkUrl", ""),
                     devApkUrl = obj.optString("devApkUrl", ""),
@@ -121,12 +130,12 @@ object InAppUpdateManager {
                     channelTag = channelLabel
                 )
 
-                if (RollbackManager.isVersionBlocked(ctx, info.versionCode)) {
+                if (RollbackManager.isVersionBlocked(ctx, info.versionCode, info.buildRun)) {
                     if (manualTrigger) {
                         withContext(Dispatchers.Main) {
                             Toast.makeText(
                                 activity,
-                                "تم تجاهل الإصدار v${info.versionName} لأنه محظور مسبقاً بعد التراجع.",
+                                "تم تجاهل الإصدار v${info.versionName} (Run #${info.buildRun}) لأنه محظور مسبقاً بعد التراجع.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -134,7 +143,10 @@ object InAppUpdateManager {
                     return@launch
                 }
 
-                if (info.versionCode > BuildConfig.VERSION_CODE) {
+                val isNewerUpdate = info.versionCode > BuildConfig.VERSION_CODE ||
+                    (info.versionCode == BuildConfig.VERSION_CODE && info.buildRun > BuildConfig.BUILD_RUN)
+
+                if (isNewerUpdate) {
                     withContext(Dispatchers.Main) {
                         if (!activity.isFinishing && !activity.isDestroyed) {
                             showUpdateAvailableDialog(activity, info, isDevChannel)
@@ -144,7 +156,7 @@ object InAppUpdateManager {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             activity,
-                            "✅ لديك أحدث إصدار حالياً: v${BuildConfig.VERSION_NAME} ($channelLabel)",
+                            "✅ لديك أحدث إصدار حالياً: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • Run #${BuildConfig.BUILD_RUN}) [$channelLabel]",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -162,13 +174,14 @@ object InAppUpdateManager {
     private fun showUpdateAvailableDialog(activity: Activity, info: RemoteVersionInfo, isDevChannel: Boolean) {
         val classification = classifyUpdate(info)
         val channelHint = if (isDevChannel) "🧪 قناة المطور التجريبية (dev-staging)" else "🌍 القناة العامة المعتمدة (latest)"
+        val shortSha = if (info.commitSha.length >= 7) " • ${info.commitSha.take(7)}" else ""
 
         AlertDialog.Builder(activity)
             .setTitle(classification)
             .setMessage(
                 "$channelHint\n" +
-                "الإصدار الحالي: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\n" +
-                "الإصدار الجديد: v${info.versionName} (Build ${info.versionCode})\n\n" +
+                "الإصدار الحالي: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • Run #${BuildConfig.BUILD_RUN})\n" +
+                "الإصدار الجديد: v${info.versionName} (Build ${info.versionCode} • Run #${info.buildRun}$shortSha)\n\n" +
                 "${info.notes}\n\n" +
                 "سيتم حفظ نسخة احتياطية من الإصدار الحالي تلقائياً قبل التثبيت."
             )
@@ -213,9 +226,14 @@ object InAppUpdateManager {
                 // Step 1: Backup working APK & snapshot user data
                 RollbackManager.backupBeforeUpdate(activity.applicationContext, info.versionCode)
 
-                // Step 2: Download APK to cacheDir/updates/MFHOOM-App-update.apk
+                // Step 2: Download APK to cacheDir/updates/MFHOOM-App-update.apk (bypass CDN cache)
                 val outApk = File(RollbackManager.getUpdatesDir(activity.applicationContext), "MFHOOM-App-update.apk")
-                val req = Request.Builder().url(targetApkUrl).build()
+                val cacheBustSep = if (targetApkUrl.contains("?")) "&" else "?"
+                val req = Request.Builder()
+                    .url("$targetApkUrl${cacheBustSep}t=${System.currentTimeMillis()}")
+                    .header("Cache-Control", "no-cache, no-store, must-revalidate")
+                    .header("Pragma", "no-cache")
+                    .build()
                 val resp = client.newCall(req).execute()
                 if (!resp.isSuccessful) {
                     resp.close()
