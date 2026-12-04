@@ -244,38 +244,48 @@ class DownloadForegroundService : Service() {
                     ).toString()
                 }
 
-                // Methods 4 & 5: Headless WebView Sniffer + OkHttp DoH/Proxy Fallback
+                // Methods 4 & 5: Headless WebView Sniffer + OkHttp Fallback (NEVER pass raw social webpages directly)
                 if (!rawResult.startsWith("OK") && !cancelRequested) {
                     _downloadState.value = _downloadState.value?.copy(
-                        message = "🛰️ جاري تفعيل المحرك البديل (WebView Sniffer + OkHttp DoH)..."
+                        message = "🛰️ جاري تفعيل المحرك البديل (WebView Sniffer + OkHttp)..."
                     )
-                    val sniffed = WebViewMediaSniffer.sniffMediaUrl(applicationContext, url) ?: url
                     val isAudio = isVideo && (quality.contains("صوت") || quality.contains("MP3", ignoreCase = true))
-                    val fallbackExt = when {
-                        !isVideo -> if (imageFormat == "original") "jpg" else imageFormat
-                        isAudio -> "m4a"
-                        else -> "mp4"
-                    }
-                    val stageDest = File(stageDir, "mfhoom_${System.currentTimeMillis()}.$fallbackExt")
-                    val okHttpSuccess = WebViewMediaSniffer.downloadDirectWithOkHttp(
-                        directUrl = sniffed,
-                        destFile = stageDest,
-                        proxyUrl = proxyUrl
-                    ) { pct ->
-                        _downloadState.value = DownloadProgress(
-                            isRunning = true,
-                            title = "جاري التحميل (OkHttp DoH)...",
-                            message = "⬇️ $pct% عبر قناة الاتصال المباشر",
-                            isSuccess = false,
+                    val sniffed = WebViewMediaSniffer.sniffMediaUrl(applicationContext, url, isAudio = isAudio)
+                    val directTargetUrl = sniffed ?: if (!isRawWebpageUrl(url)) url else null
+
+                    if (directTargetUrl != null) {
+                        val fallbackExt = when {
+                            !isVideo -> if (imageFormat == "original") "jpg" else imageFormat
+                            isAudio -> "m4a"
+                            else -> "mp4"
+                        }
+                        val stageDest = File(stageDir, "mfhoom_${System.currentTimeMillis()}.$fallbackExt")
+                        val okHttpSuccess = WebViewMediaSniffer.downloadDirectWithOkHttp(
+                            directUrl = directTargetUrl,
+                            destFile = stageDest,
+                            proxyUrl = proxyUrl,
                             isVideo = isVideo,
-                            percent = pct,
-                            speed = "OkHttp",
-                            eta = "--"
-                        )
-                    }
-                    if (okHttpSuccess) {
-                        val t = stageDest.nameWithoutExtension
-                        rawResult = "OK: تم تحميل «$t» (OkHttp DoH)|$t|${stageDest.absolutePath}|${stageDir.absolutePath}"
+                            isAudio = isAudio
+                        ) { pct ->
+                            _downloadState.value = DownloadProgress(
+                                isRunning = true,
+                                title = "جاري التحميل (OkHttp)...",
+                                message = "⬇️ $pct% عبر قناة الاتصال المباشر",
+                                isSuccess = false,
+                                isVideo = isVideo,
+                                percent = pct,
+                                speed = "OkHttp",
+                                eta = "--"
+                            )
+                        }
+                        if (okHttpSuccess) {
+                            val t = stageDest.nameWithoutExtension
+                            rawResult = "OK: تم تحميل «$t» (OkHttp)|$t|${stageDest.absolutePath}|${stageDir.absolutePath}"
+                        } else if (!rawResult.startsWith("ERROR")) {
+                            rawResult = "ERROR: تعذر استخراج بث فيديو صالح من الرابط"
+                        }
+                    } else if (!rawResult.startsWith("ERROR")) {
+                        rawResult = "ERROR: لم يعثر المستخرج على رابط بث مباشر (جرّب ملف cookies.txt حديث)"
                     }
                 }
 
@@ -313,6 +323,27 @@ class DownloadForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun isRawWebpageUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        val looksLikePlatformPage = lower.contains("youtube.com/watch") ||
+            lower.contains("youtu.be/") ||
+            lower.contains("youtube.com/shorts") ||
+            lower.contains("tiktok.com/") ||
+            lower.contains("instagram.com/")
+        if (looksLikePlatformPage) return true
+
+        val cleanPath = lower.substringBefore("?").substringBefore("#")
+        val hasDirectMediaExt = cleanPath.endsWith(".mp4") ||
+            cleanPath.endsWith(".m4a") ||
+            cleanPath.endsWith(".mp3") ||
+            cleanPath.endsWith(".webm") ||
+            cleanPath.endsWith(".jpg") ||
+            cleanPath.endsWith(".jpeg") ||
+            cleanPath.endsWith(".png") ||
+            cleanPath.endsWith(".webp")
+        return !hasDirectMediaExt && !lower.contains("googlevideo.com/videoplayback")
+    }
+
     private fun handleDownloadResult(
         rawResult: String,
         isVideo: Boolean,
@@ -329,15 +360,40 @@ class DownloadForegroundService : Service() {
             val stagedFile = File(stagedPath)
 
             val isAudio = isVideo && (quality.contains("صوت") || quality.contains("MP3", ignoreCase = true))
-            val exportedPath = if (stagedFile.exists()) {
-                exportStagedFileThreeTier(stagedFile, isVideo = isVideo, isAudio = isAudio)
-            } else ""
+            val isValidFile = stagedFile.exists() && WebViewMediaSniffer.isValidMediaFile(stagedFile, isVideo = isVideo, isAudio = isAudio)
+
+            if (!isValidFile) {
+                val badSizeKb = if (stagedFile.exists()) (stagedFile.length() / 1024L) else 0L
+                try { stagedFile.delete() } catch (_: Throwable) {}
+                val failMsg = "❌ تم رفض الملف الناتج لأنه غير صالح أو غير مكتمل (${badSizeKb} KB) — تأكد من ملف cookies.txt أو جرّب خادم VPN آخر"
+                _downloadState.value = DownloadProgress(
+                    isRunning = false,
+                    title = "فشل التحميل",
+                    message = failMsg,
+                    isSuccess = false,
+                    isVideo = isVideo
+                )
+                HistoryManager.addHistoryItem(
+                    applicationContext,
+                    HistoryItem(
+                        title = url.take(60),
+                        filePath = "",
+                        isVideo = isVideo,
+                        source = "YouTube / Web",
+                        status = "Failed"
+                    )
+                )
+                notificationManager.notify(NOTIFICATION_ID, buildNotification(failMsg, false, 0))
+                return
+            }
+
+            val exportedPath = exportStagedFileThreeTier(stagedFile, isVideo = isVideo, isAudio = isAudio)
 
             val finalSize = if (exportedPath.isNotBlank() && !exportedPath.startsWith("content://")) {
                 File(exportedPath).length()
-            } else if (stagedFile.exists()) {
+            } else {
                 stagedFile.length()
-            } else 0L
+            }
 
             if (exportedPath.isNotBlank()) {
                 HistoryManager.addHistoryItem(

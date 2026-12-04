@@ -496,16 +496,15 @@ def _ytdlp_progress_hook(d: dict) -> None:
 
 
 def get_android_video_format(quality_label: str) -> str:
-    """Return flexible single-file format string prioritizing muxed audio+video without requiring FFmpeg."""
+    """Return progressive single-file format strings (no FFmpeg merge required on Android)."""
     ql = (quality_label or "").lower()
     if "صوت" in ql or "mp3" in ql or "m4a" in ql or "audio" in ql:
-        return "bestaudio[ext=m4a]/bestaudio/best"
+        return "bestaudio[ext=m4a]/bestaudio/140/best[acodec!=none]/best"
     if "360" in ql:
-        return "best[height<=360][acodec!=none][vcodec!=none]/18/best[acodec!=none][vcodec!=none]/best"
+        return "best[height<=360][vcodec!=none][acodec!=none][ext=mp4]/best[height<=360][vcodec!=none][acodec!=none]/18/best[vcodec!=none][acodec!=none]/best"
     if "720" in ql:
-        return "best[height<=720][acodec!=none][vcodec!=none]/22/18/best[acodec!=none][vcodec!=none]/best"
-    # 1080p / Best / Default
-    return "best[acodec!=none][vcodec!=none]/22/18/best"
+        return "best[height<=720][vcodec!=none][acodec!=none][ext=mp4]/22/best[height<=720][vcodec!=none][acodec!=none]/18/best[vcodec!=none][acodec!=none]/best"
+    return "best[vcodec!=none][acodec!=none][ext=mp4]/best[vcodec!=none][acodec!=none]/18/22/best"
 
 
 def _build_proxies(proxy_url: str | None) -> dict[str, str] | None:
@@ -515,8 +514,86 @@ def _build_proxies(proxy_url: str | None) -> dict[str, str] | None:
     return None
 
 
+def _is_rejected_content_type(content_type: str | None) -> bool:
+    ct = (content_type or "").lower()
+    return any(bad in ct for bad in ("text/html", "text/plain", "application/json", "application/xhtml+xml"))
+
+
+def _validate_media_file(file_path: str, is_audio: bool = False, min_video_bytes: int = 150 * 1024) -> bool:
+    """Validate downloaded file has real media magic bytes, is not HTML/JSON, and meets minimum size."""
+    if not file_path or not os.path.isfile(file_path):
+        return False
+    try:
+        size = os.path.getsize(file_path)
+        min_bytes = (20 * 1024) if is_audio else min_video_bytes
+        if size <= min_bytes:
+            return False
+        with open(file_path, "rb") as fh:
+            head = fh.read(64)
+        if not head:
+            return False
+        head_lower = head.lstrip().lower()
+        if head_lower.startswith((b"<!doctype", b"<html", b"<?xml", b"{", b"[")):
+            return False
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext in (".mp4", ".m4a", ".mov", ".3gp"):
+            if b"ftyp" not in head[:32]:
+                return False
+        return True
+    except OSError:
+        return False
+
+
+def _extract_youtube_video_id(url: str) -> str | None:
+    cleaned = url.strip()
+    patterns = [
+        r"(?:v=|/shorts/|youtu\.be/|/embed/|/live/)([A-Za-z0-9_-]{11})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, cleaned)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _stream_download_validated(
+    media_url: str,
+    dest_path: str,
+    headers: dict[str, str],
+    proxies: dict[str, str] | None,
+    is_audio: bool,
+    min_video_bytes: int = 150 * 1024,
+) -> bool:
+    import requests
+
+    resp = requests.get(media_url, stream=True, timeout=90, headers=headers, proxies=proxies, allow_redirects=True, verify=False)
+    try:
+        resp.raise_for_status()
+        if _is_rejected_content_type(resp.headers.get("Content-Type")):
+            return False
+        with open(dest_path, "wb") as fh:
+            for chunk in resp.iter_content(chunk_size=65536):
+                if _CANCEL_REQUESTED:
+                    raise RuntimeError("DOWNLOAD_CANCELLED_BY_USER")
+                if chunk:
+                    fh.write(chunk)
+    finally:
+        resp.close()
+
+    if not _validate_media_file(dest_path, is_audio=is_audio, min_video_bytes=min_video_bytes):
+        try:
+            os.remove(dest_path)
+        except OSError:
+            pass
+        return False
+    return True
+
+
 def _scrape_direct_media_url(url: str, target_dir: str, is_audio: bool, proxy_url: str | None = None) -> str:
-    """Method 3: Direct HTML / OpenGraph / JSON media URL scraper fallback."""
+    """Method 3: Direct HTML / OpenGraph / JSON media URL scraper fallback (skipped for raw YouTube pages)."""
+    if _extract_youtube_video_id(url):
+        return "ERROR: يتطلب يوتيوب مستخرج بث مباشر وليس صفحة HTML."
+
     try:
         import requests
     except ImportError:
@@ -555,31 +632,114 @@ def _scrape_direct_media_url(url: str, target_dir: str, is_audio: bool, proxy_ur
         if not found_url:
             return "ERROR: لم يتم العثور على رابط وسائط مباشر داخل الصفحة."
 
-        media_resp = requests.get(found_url, headers={"User-Agent": headers["User-Agent"], "Referer": url.strip()}, proxies=proxies, stream=True, timeout=60, verify=False)
-        media_resp.raise_for_status()
-        ext = "mp3" if is_audio else "mp4"
+        ext = "m4a" if is_audio else "mp4"
         dest = unique_dest_path(target_dir, f"scraped_{int(time.time())}.{ext}")
-        with open(dest, "wb") as fh:
-            for chunk in media_resp.iter_content(chunk_size=65536):
-                if _CANCEL_REQUESTED:
-                    raise RuntimeError("DOWNLOAD_CANCELLED_BY_USER")
-                if chunk:
-                    fh.write(chunk)
+        dl_headers = {"User-Agent": headers["User-Agent"], "Referer": url.strip()}
+        if not _stream_download_validated(found_url, dest, dl_headers, proxies, is_audio=is_audio):
+            return "ERROR: الملف المستخرج غير صالح (HTML أو حجم غير مكتمل)."
         title = os.path.splitext(os.path.basename(dest))[0]
         return f"OK: تم تحميل «{title}» (مستخرج مباشر)|{title}|{dest}|{target_dir}"
     except Exception as exc:
         return f"ERROR: فشل المستخرج المباشر — {exc}"
 
 
+def _download_via_piped_or_invidious(
+    video_id: str,
+    target_dir: str,
+    is_audio: bool,
+    proxies: dict[str, str] | None,
+) -> str | None:
+    """Resolve progressive combined MP4 / audio streams via Piped & Invidious JSON APIs."""
+    try:
+        import requests
+    except ImportError:
+        return None
+
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    }
+
+    piped_instances = [
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.adminforge.de",
+        "https://api.piped.private.coffee",
+    ]
+    for base in piped_instances:
+        if _CANCEL_REQUESTED:
+            return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+        try:
+            r = requests.get(f"{base}/streams/{video_id}", headers=headers, proxies=proxies, timeout=18, verify=False)
+            if r.status_code != 200 or _is_rejected_content_type(r.headers.get("Content-Type")) and "json" not in r.headers.get("Content-Type", "").lower():
+                continue
+            data = r.json()
+            raw_title = sanitize_filename(str(data.get("title") or f"youtube_{video_id}"))
+            if is_audio:
+                streams = data.get("audioStreams") or []
+                candidates = [s for s in streams if s.get("url")]
+                candidates.sort(key=lambda s: int(s.get("bitrate") or 0), reverse=True)
+                ext = "m4a"
+            else:
+                streams = data.get("videoStreams") or []
+                candidates = [
+                    s for s in streams
+                    if s.get("url") and s.get("videoOnly") is False and "mp4" in str(s.get("mimeType", "")).lower()
+                ]
+                if not candidates:
+                    candidates = [s for s in streams if s.get("url") and s.get("videoOnly") is False]
+                candidates.sort(key=lambda s: int(str(s.get("quality", "0")).replace("p", "") or 0) if str(s.get("quality", "")).replace("p", "").isdigit() else 0, reverse=True)
+                ext = "mp4"
+
+            for s in candidates[:3]:
+                stream_url = str(s["url"])
+                dest = unique_dest_path(target_dir, f"{raw_title}.{ext}")
+                if _stream_download_validated(stream_url, dest, {"User-Agent": headers["User-Agent"]}, proxies, is_audio=is_audio):
+                    return f"OK: تم تحميل «{raw_title}» (Piped API)|{raw_title}|{dest}|{target_dir}"
+        except Exception:
+            continue
+
+    invidious_instances = [
+        "https://inv.nadeko.net",
+        "https://yewtu.be",
+        "https://invidious.nerdvpn.de",
+    ]
+    for base in invidious_instances:
+        if _CANCEL_REQUESTED:
+            return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+        try:
+            r = requests.get(f"{base}/api/v1/videos/{video_id}", headers=headers, proxies=proxies, timeout=18, verify=False)
+            if r.status_code != 200:
+                continue
+            data = r.json()
+            raw_title = sanitize_filename(str(data.get("title") or f"youtube_{video_id}"))
+            if is_audio:
+                fmts = [f for f in (data.get("adaptiveFormats") or []) if "audio/" in str(f.get("type", "")).lower() and f.get("url")]
+                ext = "m4a"
+            else:
+                fmts = [f for f in (data.get("formatStreams") or []) if f.get("url") and "mp4" in str(f.get("container", f.get("type", ""))).lower()]
+                if not fmts:
+                    fmts = [f for f in (data.get("formatStreams") or []) if f.get("url")]
+                ext = "mp4"
+            for f in fmts[:3]:
+                stream_url = str(f["url"])
+                dest = unique_dest_path(target_dir, f"{raw_title}.{ext}")
+                if _stream_download_validated(stream_url, dest, {"User-Agent": headers["User-Agent"]}, proxies, is_audio=is_audio):
+                    return f"OK: تم تحميل «{raw_title}» (Invidious API)|{raw_title}|{dest}|{target_dir}"
+        except Exception:
+            continue
+
+    return None
+
+
 def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str = "720p", proxy_url: str | None = None) -> str:
-    """Fallback download engine using Cobalt API when yt-dlp is blocked by VPN or IP restrictions."""
+    """Method 2: Cobalt + Piped + Invidious API resolvers when yt-dlp fails or is VPN-restricted."""
     try:
         import requests
     except ImportError:
         return "ERROR: مكتبة requests غير متوفرة لتشغيل المحرك البديل."
 
     ql = (quality_label or "").lower()
-    is_audio = "صوت" in ql or "mp3" in ql or "audio" in ql
+    is_audio = "صوت" in ql or "mp3" in ql or "m4a" in ql or "audio" in ql
     v_quality = "720"
     if "360" in ql:
         v_quality = "360"
@@ -598,10 +758,10 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
     }
     proxies = _build_proxies(proxy_url)
 
-    # Public instances to try
     instances = [
         "https://api.cobalt.tools/",
         "https://cobalt-api.kwiatekm.tokyo/",
+        "https://cobalt.canine.tools/",
     ]
 
     for instance in instances:
@@ -613,35 +773,24 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
                 if not media_url and data.get("status") in ("tunnel", "redirect"):
                     media_url = data.get("url")
                 if media_url:
-                    stream_headers = {"User-Agent": headers["User-Agent"]}
-                    media_resp = requests.get(media_url, stream=True, timeout=90, headers=stream_headers, proxies=proxies, verify=False)
-                    media_resp.raise_for_status()
-
                     ext = "mp3" if is_audio else "mp4"
-                    safe_title = f"video_{int(time.time())}"
-                    cd = media_resp.headers.get("Content-Disposition", "")
-                    if "filename=" in cd:
-                        m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', cd)
-                        if m:
-                            safe_title = urllib.parse.unquote(m.group(1).strip())
-
-                    safe_name = sanitize_filename(safe_title)
-                    if not safe_name.lower().endswith(f".{ext}"):
-                        safe_name = f"{os.path.splitext(safe_name)[0]}.{ext}"
-                    dest = unique_dest_path(target_dir, safe_name)
-
-                    with open(dest, "wb") as f:
-                        for chunk in media_resp.iter_content(chunk_size=65536):
-                            if _CANCEL_REQUESTED:
-                                raise RuntimeError("DOWNLOAD_CANCELLED_BY_USER")
-                            if chunk:
-                                f.write(chunk)
-
-                    title = os.path.splitext(os.path.basename(dest))[0]
-                    return f"OK: تم تحميل «{title}» (عبر خادم Cobalt البديل)|{title}|{dest}|{target_dir}"
+                    safe_title = sanitize_filename(str(data.get("filename") or f"video_{int(time.time())}"))
+                    if not safe_title.lower().endswith(f".{ext}"):
+                        safe_title = f"{os.path.splitext(safe_title)[0]}.{ext}"
+                    dest = unique_dest_path(target_dir, safe_title)
+                    if _stream_download_validated(media_url, dest, {"User-Agent": headers["User-Agent"]}, proxies, is_audio=is_audio):
+                        title = os.path.splitext(os.path.basename(dest))[0]
+                        return f"OK: تم تحميل «{title}» (عبر Cobalt API)|{title}|{dest}|{target_dir}"
         except Exception:
             continue
-    return "ERROR: تعذّر التحميل عبر جميع محاولات yt-dlp ومحرك Cobalt البديل."
+
+    video_id = _extract_youtube_video_id(url)
+    if video_id:
+        piped_res = _download_via_piped_or_invidious(video_id, target_dir, is_audio=is_audio, proxies=proxies)
+        if piped_res:
+            return piped_res
+
+    return "ERROR: تعذّر التحميل عبر جميع محاولات yt-dlp ومزودات Cobalt/Piped/Invidious."
 
 
 def download_media_android(
@@ -652,7 +801,7 @@ def download_media_android(
     cookies_file: str | None = None,
     proxy_url: str | None = None,
 ) -> str:
-    """Download media into staging directory using VPN-hardened multi-client waterfall + Cobalt + direct scraper."""
+    """Download single-file progressive media into staging directory using VPN-hardened yt-dlp + Cobalt/Piped/Invidious."""
     global _CANCEL_REQUESTED
     _CANCEL_REQUESTED = False
     _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "...", "eta": "--", "status": "starting"})
@@ -677,11 +826,10 @@ def download_media_android(
         except OSError:
             pass
 
-    # VPN-Friendly Multi-Client Waterfall Attempts:
     waterfall_attempts = [
-        {"name": "ios+android_vr", "clients": ["ios", "android_vr"], "use_cookies": False},
-        {"name": "tv_embedded+mweb (cookies)", "clients": ["tv_embedded", "mweb"], "use_cookies": True},
-        {"name": "ios+android_vr+tv_embedded+mweb", "clients": ["ios", "android_vr", "tv_embedded", "mweb"], "use_cookies": True},
+        {"name": "android_vr+tv_embedded+ios+web_embedded", "clients": ["android_vr", "tv_embedded", "ios", "web_embedded"]},
+        {"name": "tv_embedded+android_vr", "clients": ["tv_embedded", "android_vr"]},
+        {"name": "ios+mweb", "clients": ["ios", "mweb"]},
     ]
 
     last_error = ""
@@ -715,7 +863,7 @@ def download_media_android(
             "extractor_args": {
                 "youtube": {
                     "player_client": attempt["clients"],
-                    "skip": ["webpage"],
+                    "player_skip": ["webpage", "configs"],
                 }
             },
         }
@@ -723,7 +871,7 @@ def download_media_android(
         if proxy_url and proxy_url.strip():
             ydl_opts["proxy"] = proxy_url.strip()
 
-        if attempt["use_cookies"] and has_valid_cookie:
+        if has_valid_cookie:
             ydl_opts["cookiefile"] = cookie_path
 
         try:
@@ -751,6 +899,16 @@ def download_media_android(
                             filename = max(files, key=os.path.getmtime)
                     except Exception:
                         pass
+
+                if not _validate_media_file(filename, is_audio=is_audio):
+                    try:
+                        if filename and os.path.exists(filename):
+                            os.remove(filename)
+                    except OSError:
+                        pass
+                    last_error = "الملف الناتج غير صالح أو حجمه أقل من الحد الأدنى"
+                    continue
+
                 _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
                 return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
         except Exception as exc:
@@ -763,13 +921,13 @@ def download_media_android(
     if _CANCEL_REQUESTED:
         return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
 
-    # Method 2: Cobalt API fallback
+    # Method 2: Cobalt / Piped / Invidious API fallback
     cobalt_res = download_via_cobalt_fallback(url, target_dir, quality_label, proxy_url=proxy_url)
     if cobalt_res.startswith("OK:"):
         _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
         return cobalt_res
 
-    # Method 3: Direct HTML / OpenGraph / JSON scraper fallback
+    # Method 3: Direct HTML / OpenGraph / JSON scraper fallback (non-YouTube pages only)
     scrape_res = _scrape_direct_media_url(url, target_dir, is_audio=is_audio, proxy_url=proxy_url)
     if scrape_res.startswith("OK:"):
         _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})

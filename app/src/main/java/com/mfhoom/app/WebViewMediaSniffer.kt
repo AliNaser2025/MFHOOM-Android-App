@@ -16,25 +16,37 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
  * Methods 4 & 5 of the VPN/Proxy Resilient Extraction Waterfall:
- * - Method 4: Silent Headless WebView Media Sniffer
- * - Method 5: Native OkHttp Downloader (HTTP/2 + HTTP/1.1, DoH 1.1.1.1 / 8.8.8.8 fallback, Optional Proxy)
+ * - Method 4: Silent Headless WebView Media Sniffer (YouTube progressive & range-stripped googlevideo)
+ * - Method 5: Native OkHttp Downloader (HTTP/2 + HTTP/1.1, system/InetAddress DNS, Optional Proxy, Content-Type & magic-byte validation)
  */
 object WebViewMediaSniffer {
 
+    private const val MIN_VIDEO_BYTES = 150L * 1024L
+    private const val MIN_AUDIO_BYTES = 20L * 1024L
+
     @SuppressLint("SetJavaScriptEnabled")
-    suspend fun sniffMediaUrl(context: Context, pageUrl: String, timeoutMs: Long = 18_000L): String? {
+    suspend fun sniffMediaUrl(
+        context: Context,
+        pageUrl: String,
+        isAudio: Boolean = false,
+        timeoutMs: Long = 20_000L
+    ): String? {
         val deferred = CompletableDeferred<String?>()
         val mainHandler = Handler(Looper.getMainLooper())
         var webView: WebView? = null
+        var fallbackCandidate: String? = null
+        var fallbackScheduled = false
 
         mainHandler.post {
             try {
@@ -49,9 +61,43 @@ object WebViewMediaSniffer {
 
                 wv.webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                        val u = request?.url?.toString() ?: return null
-                        if (looksLikeMediaStream(u) && !deferred.isCompleted) {
-                            deferred.complete(u)
+                        val rawUrl = request?.url?.toString() ?: return null
+                        if (deferred.isCompleted) return null
+
+                        val lower = rawUrl.lowercase(Locale.US)
+                        if (lower.contains("googlevideo.com/videoplayback")) {
+                            val isCombinedItag = Regex("[?&]itag=(18|22)(?:&|$)").containsMatchIn(lower)
+                            val isMp4VideoMime = (lower.contains("mime=video%2fmp4") || lower.contains("mime=video/mp4"))
+                            val isMp4AudioMime = (lower.contains("mime=audio%2fmp4") || lower.contains("mime=audio/mp4") || Regex("[?&]itag=140(?:&|$)").containsMatchIn(lower))
+
+                            if (isAudio) {
+                                if (isMp4AudioMime) {
+                                    deferred.complete(stripGoogleVideoRangeParams(rawUrl))
+                                }
+                                return null
+                            }
+
+                            if (isCombinedItag) {
+                                deferred.complete(stripGoogleVideoRangeParams(rawUrl))
+                                return null
+                            }
+
+                            if (isMp4VideoMime && fallbackCandidate == null) {
+                                fallbackCandidate = stripGoogleVideoRangeParams(rawUrl)
+                                if (!fallbackScheduled) {
+                                    fallbackScheduled = true
+                                    mainHandler.postDelayed({
+                                        if (!deferred.isCompleted && fallbackCandidate != null) {
+                                            deferred.complete(fallbackCandidate)
+                                        }
+                                    }, 3_000L)
+                                }
+                            }
+                            return null
+                        }
+
+                        if (looksLikeDirectMediaStream(lower, isAudio)) {
+                            deferred.complete(rawUrl)
                         }
                         return null
                     }
@@ -62,7 +108,7 @@ object WebViewMediaSniffer {
             }
         }
 
-        val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
+        val result = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: fallbackCandidate
         mainHandler.post {
             try {
                 webView?.stopLoading()
@@ -72,34 +118,111 @@ object WebViewMediaSniffer {
         return result
     }
 
-    private fun looksLikeMediaStream(url: String): Boolean {
-        val lower = url.lowercase()
-        if (lower.contains(".mp4") || lower.contains(".m4a") || lower.contains(".mp3") || lower.contains(".webm")) {
-            return true
+    /**
+     * Strip chunk byte-range parameters from captured googlevideo.com/videoplayback URLs
+     * so OkHttp fetches the complete stream instead of a single ~695 KB segment.
+     */
+    fun stripGoogleVideoRangeParams(url: String): String {
+        var cleaned = url
+            .replace(Regex("&range=[^&]*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("&rn=[^&]*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("&rbuf=[^&]*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\?range=[^&]*&", RegexOption.IGNORE_CASE), "?")
+            .replace(Regex("\\?rn=[^&]*&", RegexOption.IGNORE_CASE), "?")
+            .replace(Regex("\\?rbuf=[^&]*&", RegexOption.IGNORE_CASE), "?")
+        if (cleaned.endsWith("?") || cleaned.endsWith("&")) {
+            cleaned = cleaned.dropLast(1)
         }
-        if (lower.contains("videoplayback") && lower.contains("mime=")) {
-            return true
+        return cleaned
+    }
+
+    private fun looksLikeDirectMediaStream(lowerUrl: String, isAudio: Boolean): Boolean {
+        if (isAudio) {
+            return lowerUrl.contains(".m4a") || lowerUrl.contains(".mp3")
         }
-        return false
+        return lowerUrl.contains(".mp4") || lowerUrl.contains(".webm") || lowerUrl.contains(".m4a") || lowerUrl.contains(".mp3")
+    }
+
+    fun isRejectedContentType(contentType: String?): Boolean {
+        val ct = contentType?.lowercase(Locale.US) ?: return false
+        return ct.contains("text/html") ||
+            ct.contains("text/plain") ||
+            ct.contains("application/json") ||
+            ct.contains("application/xhtml+xml")
+    }
+
+    fun isValidMediaFile(file: File, isVideo: Boolean, isAudio: Boolean): Boolean {
+        if (!file.exists() || !file.isFile) return false
+        val len = file.length()
+        val minBytes = when {
+            isAudio -> MIN_AUDIO_BYTES
+            isVideo -> MIN_VIDEO_BYTES
+            else -> 1024L
+        }
+        if (len <= minBytes) return false
+
+        return try {
+            val head = ByteArray(64)
+            val readCount = FileInputStream(file).use { it.read(head) }
+            if (readCount <= 4) return false
+
+            val preview = String(head, 0, readCount, Charsets.UTF_8).trimStart().lowercase(Locale.US)
+            if (preview.startsWith("<!doctype") ||
+                preview.startsWith("<html") ||
+                preview.startsWith("<?xml") ||
+                preview.startsWith("{")
+            ) {
+                return false
+            }
+
+            val ext = file.extension.lowercase(Locale.US)
+            if (ext == "mp4" || ext == "m4a" || ext == "mov" || ext == "3gp") {
+                val limit = minOf(readCount, 32)
+                var hasFtyp = false
+                for (i in 0..(limit - 4)) {
+                    if (head[i] == 'f'.code.toByte() &&
+                        head[i + 1] == 't'.code.toByte() &&
+                        head[i + 2] == 'y'.code.toByte() &&
+                        head[i + 3] == 'p'.code.toByte()
+                    ) {
+                        hasFtyp = true
+                        break
+                    }
+                }
+                if (!hasFtyp) return false
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun downloadDirectWithOkHttp(
         directUrl: String,
         destFile: File,
         proxyUrl: String? = null,
+        isVideo: Boolean = true,
+        isAudio: Boolean = false,
         onProgress: (percent: Int) -> Unit
     ): Boolean {
+        val normalizedUrl = if (directUrl.contains("googlevideo.com/videoplayback", ignoreCase = true)) {
+            stripGoogleVideoRangeParams(directUrl)
+        } else {
+            directUrl
+        }
+
         return try {
             val client = buildResilientOkHttpClient(proxyUrl)
             val req = Request.Builder()
-                .url(directUrl)
+                .url(normalizedUrl)
                 .header(
                     "User-Agent",
                     "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
                 )
                 .build()
             val resp = client.newCall(req).execute()
-            if (!resp.isSuccessful) {
+            val contentType = resp.header("Content-Type")
+            if (!resp.isSuccessful || isRejectedContentType(contentType)) {
                 resp.close()
                 return false
             }
@@ -126,8 +249,14 @@ object WebViewMediaSniffer {
                 }
             }
             resp.close()
-            destFile.exists() && destFile.length() > 1024L
+
+            if (!isValidMediaFile(destFile, isVideo = isVideo, isAudio = isAudio)) {
+                destFile.delete()
+                return false
+            }
+            true
         } catch (_: Throwable) {
+            destFile.delete()
             false
         }
     }
