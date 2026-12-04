@@ -24,6 +24,8 @@ import java.net.Proxy
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 data class SniffedMediaStreams(
     val combinedUrl: String? = null,
@@ -74,10 +76,10 @@ object WebViewMediaSniffer {
         val mainHandler = Handler(Looper.getMainLooper())
         var webView: WebView? = null
 
-        @Volatile var combinedCandidate: String? = null
-        @Volatile var videoCandidate: String? = null
-        @Volatile var audioCandidate: String? = null
-        var partialSettleScheduled = false
+        val combinedCandidate = AtomicReference<String?>(null)
+        val videoCandidate = AtomicReference<String?>(null)
+        val audioCandidate = AtomicReference<String?>(null)
+        val partialSettleScheduled = AtomicBoolean(false)
 
         val ytId = extractYoutubeVideoId(pageUrl)
         val loadTargetUrl = if (ytId != null) {
@@ -141,7 +143,7 @@ object WebViewMediaSniffer {
                             val isMp4Audio = lower.contains("mime=audio%2fmp4") || lower.contains("mime=audio/mp4") || Regex("[?&]itag=(140|139)(?:&|$)").containsMatchIn(lower)
 
                             if (isCombinedItag) {
-                                combinedCandidate = stripped
+                                combinedCandidate.set(stripped)
                                 if (!isAudio) {
                                     deferred.complete(SniffedMediaStreams(combinedUrl = stripped))
                                     return null
@@ -149,42 +151,45 @@ object WebViewMediaSniffer {
                             }
 
                             if (isVideoMime) {
-                                if (videoCandidate == null || isMp4Video) {
-                                    videoCandidate = stripped
+                                if (videoCandidate.get() == null || isMp4Video) {
+                                    videoCandidate.set(stripped)
                                 }
                             }
 
                             if (isAudioMime) {
-                                if (audioCandidate == null || isMp4Audio) {
-                                    audioCandidate = stripped
+                                if (audioCandidate.get() == null || isMp4Audio) {
+                                    audioCandidate.set(stripped)
                                 }
                             }
 
-                            if (isAudio && audioCandidate != null) {
-                                deferred.complete(SniffedMediaStreams(audioUrl = audioCandidate))
+                            val curAudio = audioCandidate.get()
+                            val curVideo = videoCandidate.get()
+                            val curCombined = combinedCandidate.get()
+
+                            if (isAudio && curAudio != null) {
+                                deferred.complete(SniffedMediaStreams(audioUrl = curAudio))
                                 return null
                             }
 
-                            if (!isAudio && videoCandidate != null && audioCandidate != null) {
+                            if (!isAudio && curVideo != null && curAudio != null) {
                                 deferred.complete(
                                     SniffedMediaStreams(
-                                        combinedUrl = combinedCandidate,
-                                        videoUrl = videoCandidate,
-                                        audioUrl = audioCandidate
+                                        combinedUrl = curCombined,
+                                        videoUrl = curVideo,
+                                        audioUrl = curAudio
                                     )
                                 )
                                 return null
                             }
 
-                            if (!isAudio && videoCandidate != null && !partialSettleScheduled) {
-                                partialSettleScheduled = true
+                            if (!isAudio && curVideo != null && partialSettleScheduled.compareAndSet(false, true)) {
                                 mainHandler.postDelayed({
                                     if (!deferred.isCompleted) {
                                         deferred.complete(
                                             SniffedMediaStreams(
-                                                combinedUrl = combinedCandidate,
-                                                videoUrl = videoCandidate,
-                                                audioUrl = audioCandidate
+                                                combinedUrl = combinedCandidate.get(),
+                                                videoUrl = videoCandidate.get(),
+                                                audioUrl = audioCandidate.get()
                                             )
                                         )
                                     }
@@ -194,7 +199,7 @@ object WebViewMediaSniffer {
                         }
 
                         if (looksLikeDirectMediaStream(lower, isAudio)) {
-                            combinedCandidate = rawUrl
+                            combinedCandidate.set(rawUrl)
                             deferred.complete(SniffedMediaStreams(combinedUrl = rawUrl))
                         }
                         return null
@@ -208,9 +213,9 @@ object WebViewMediaSniffer {
 
         val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
             ?: SniffedMediaStreams(
-                combinedUrl = combinedCandidate,
-                videoUrl = videoCandidate,
-                audioUrl = audioCandidate
+                combinedUrl = combinedCandidate.get(),
+                videoUrl = videoCandidate.get(),
+                audioUrl = audioCandidate.get()
             )
         mainHandler.post {
             try {

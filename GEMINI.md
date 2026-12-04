@@ -3,7 +3,7 @@
 ## MANDATORY PRE-PUSH QUALITY GATE (NEVER SKIP BEFORE `git push`)
 
 1. **Self-Review Every Modified File:**
-   Re-read every modified `.kt`, `.py`, `.xml`, and `.kts` file completely to verify there are zero syntax errors, zero unresolved imports, zero return-type mismatches, balanced `{}` / `()` braces, and zero `.sp` literal suffixes in Kotlin (always use `Float`, e.g., `14f`).
+   Re-read every modified `.kt`, `.py`, `.xml`, and `.kts` file completely to verify there are zero syntax errors, zero unresolved imports, zero return-type mismatches, balanced `{}` / `()` braces, zero `.sp` literal suffixes in Kotlin (always use `Float`, e.g., `14f`), and never apply `@Volatile`, `@JvmField`, or `@JvmStatic` to local variables inside functions/lambdas (use class/object properties or `AtomicReference`/`AtomicBoolean`).
 
 2. **Resource & Manifest Cross-Check:**
    Verify 100% of `R.id.*`, `R.drawable.*`, `R.mipmap.*`, `R.xml.*`, and `@id/*` references exist in XML/resources, and every `Activity`, `Service`, `Receiver`, and `FileProvider` is declared in `app/src/main/AndroidManifest.xml`.

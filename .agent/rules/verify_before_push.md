@@ -6,7 +6,7 @@ description: Mandatory Pre-Push Verification Gate for MFHOOM Android App V2
 # MANDATORY PRE-PUSH QUALITY GATE (NEVER SKIP BEFORE `git push`)
 
 1. **Self-Review Every Modified File:**
-   Re-read every modified `.kt`, `.py`, `.xml`, and `.kts` file completely to verify there are zero syntax errors, zero unresolved imports, zero return-type mismatches, balanced `{}` / `()` braces, and zero `.sp` literal suffixes in Kotlin (always use `Float` like `14f`).
+   Re-read every modified `.kt`, `.py`, `.xml`, and `.kts` file completely to verify there are zero syntax errors, zero unresolved imports, zero return-type mismatches, balanced `{}` / `()` braces, zero `.sp` literal suffixes in Kotlin (always use `Float` like `14f`), and verify `@Volatile`, `@JvmField`, and `@JvmStatic` are never applied to local variables inside functions/lambdas.
 
 2. **Resource & Manifest Cross-Check:**
    Verify 100% of `R.id.*`, `R.drawable.*`, `R.mipmap.*`, `R.xml.*`, and `@id/*` references exist, and every `Activity`, `Service`, `Receiver`, and `FileProvider` is declared in `app/src/main/AndroidManifest.xml`.
