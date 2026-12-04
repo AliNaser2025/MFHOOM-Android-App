@@ -176,14 +176,28 @@ object RollbackManager {
     fun silentlyVerifyAndCleanInstallers(context: Context) {
         try {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit()
-                .putBoolean(KEY_PENDING_VERIFY, false)
-                .putBoolean(KEY_ROLLBACK_REQUIRED, false)
-                .apply()
+            val prevCode = prefs.getInt(KEY_PREV_CODE, 0)
+            val prevRun = prefs.getInt(KEY_PREV_RUN, 0)
+            if (BuildConfig.VERSION_CODE != prevCode || BuildConfig.BUILD_RUN != prevRun) {
+                prefs.edit()
+                    .putBoolean(KEY_PENDING_VERIFY, false)
+                    .putBoolean(KEY_ROLLBACK_REQUIRED, false)
+                    .apply()
+            }
+
+            val resumePrefs = context.getSharedPreferences("mfhoom_update_resume_prefs", Context.MODE_PRIVATE)
+            val pendingPerm = resumePrefs.getBoolean("pending_update_after_permission", false)
+            val cachedCode = resumePrefs.getInt("cached_apk_version_code", -1)
+            val cachedRun = resumePrefs.getInt("cached_apk_build_run", -1)
+            val alreadyInstalledCached = cachedCode <= 0 ||
+                BuildConfig.VERSION_CODE > cachedCode ||
+                (BuildConfig.VERSION_CODE == cachedCode && BuildConfig.BUILD_RUN >= cachedRun)
 
             val updatesDir = getUpdatesDir(context)
-            File(updatesDir, "MFHOOM-App-update.apk").delete()
             File(updatesDir, "MFHOOM-App-latest.apk").delete()
+            if (!pendingPerm && alreadyInstalledCached) {
+                File(updatesDir, "MFHOOM-App-update.apk").delete()
+            }
         } catch (_: Throwable) {}
     }
 

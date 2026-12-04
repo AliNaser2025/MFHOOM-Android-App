@@ -794,7 +794,7 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
 
 
 def _build_base_ydl_opts(
-    fmt: str,
+    fmt: str | None,
     outtmpl: str,
     clients: list[str] | None,
     cookie_path: str | None,
@@ -808,7 +808,6 @@ def _build_base_ydl_opts(
         yt_args["player_client"] = clients
 
     opts: dict[str, object] = {
-        "format": fmt,
         "outtmpl": outtmpl,
         "windowsfilenames": True,
         "restrictfilenames": False,
@@ -833,6 +832,10 @@ def _build_base_ydl_opts(
             "youtube": yt_args,
         },
     }
+    if fmt:
+        opts["format"] = fmt
+    else:
+        opts["ignore_no_formats_error"] = True
     if proxy_url and proxy_url.strip():
         opts["proxy"] = proxy_url.strip()
     if has_valid_cookie and cookie_path:
@@ -867,6 +870,99 @@ def _resolve_downloaded_path(ydl, info: object, target_dir: str, prefix: str = "
     return filename
 
 
+def _filter_real_formats(info: dict) -> list[dict]:
+    raw_formats = info.get("formats") or []
+    valid: list[dict] = []
+    for f in raw_formats:
+        if not isinstance(f, dict):
+            continue
+        fmt_id = str(f.get("format_id") or "").strip()
+        ext = str(f.get("ext") or "").lower()
+        proto = str(f.get("protocol") or "").lower()
+        if not fmt_id or ext == "mhtml" or proto == "mhtml" or "storyboard" in str(f.get("format_note") or "").lower():
+            continue
+        valid.append(f)
+    return valid
+
+
+def _has_codec(val: object) -> bool:
+    s = str(val or "").strip().lower()
+    return bool(s) and s != "none"
+
+
+def _select_best_audio_format_id(formats: list[dict]) -> str | None:
+    audio_only = [f for f in formats if _has_codec(f.get("acodec")) and not _has_codec(f.get("vcodec"))]
+    pool = audio_only if audio_only else [f for f in formats if _has_codec(f.get("acodec"))]
+    if not pool:
+        return None
+
+    def score(f: dict) -> tuple[int, int, float]:
+        ext = str(f.get("ext") or "").lower()
+        acodec = str(f.get("acodec") or "").lower()
+        is_m4a = 1 if (ext == "m4a" or "mp4a" in acodec or "aac" in acodec) else 0
+        is_mp3 = 1 if ext == "mp3" else 0
+        br = float(f.get("abr") or f.get("tbr") or 0.0)
+        return (is_m4a, is_mp3, br)
+
+    pool.sort(key=score, reverse=True)
+    return str(pool[0]["format_id"])
+
+
+def _select_combined_video_format_id(formats: list[dict], max_height: int | None) -> tuple[str | None, int]:
+    combined = [f for f in formats if _has_codec(f.get("vcodec")) and _has_codec(f.get("acodec"))]
+    if not combined:
+        return None, 0
+
+    filtered = combined
+    if max_height is not None:
+        capped = [f for f in combined if int(f.get("height") or 0) <= max_height]
+        if capped:
+            filtered = capped
+
+    def score(f: dict) -> tuple[int, int, float]:
+        ext = str(f.get("ext") or "").lower()
+        is_mp4 = 1 if ext == "mp4" else 0
+        h = int(f.get("height") or 0)
+        tbr = float(f.get("tbr") or 0.0)
+        return (is_mp4, h, tbr)
+
+    filtered.sort(key=score, reverse=True)
+    best = filtered[0]
+    return str(best["format_id"]), int(best.get("height") or 0)
+
+
+def _select_split_av_format_ids(formats: list[dict], max_height: int | None) -> tuple[str | None, str | None]:
+    videos = [f for f in formats if _has_codec(f.get("vcodec")) and not _has_codec(f.get("acodec"))]
+    audios = [f for f in formats if _has_codec(f.get("acodec")) and not _has_codec(f.get("vcodec"))]
+    if not videos or not audios:
+        return None, None
+
+    # Strongly prefer H.264/MP4 + M4A/AAC so Android MediaMuxer (MUXER_OUTPUT_MPEG_4) always succeeds natively
+    mp4_videos = [
+        f for f in videos
+        if str(f.get("ext") or "").lower() == "mp4" and str(f.get("vcodec") or "").lower().startswith("avc")
+    ]
+    if not mp4_videos:
+        mp4_videos = [f for f in videos if str(f.get("ext") or "").lower() == "mp4"]
+    v_pool = mp4_videos if mp4_videos else videos
+
+    if max_height is not None:
+        capped = [f for f in v_pool if 0 < int(f.get("height") or 0) <= max_height]
+        if capped:
+            v_pool = capped
+
+    v_pool.sort(key=lambda f: (int(f.get("height") or 0), float(f.get("vbr") or f.get("tbr") or 0.0)), reverse=True)
+
+    m4a_audios = [
+        f for f in audios
+        if str(f.get("ext") or "").lower() == "m4a" or "mp4a" in str(f.get("acodec") or "").lower()
+    ]
+    a_pool = m4a_audios if m4a_audios else audios
+    a_pool.sort(key=lambda f: float(f.get("abr") or f.get("tbr") or 0.0), reverse=True)
+
+    return str(v_pool[0]["format_id"]), str(a_pool[0]["format_id"])
+
+
 def download_media_android(
     url: str,
     quality_label: str = "أفضل جودة (MP4)",
@@ -875,7 +971,7 @@ def download_media_android(
     cookies_file: str | None = None,
     proxy_url: str | None = None,
 ) -> str:
-    """Download media with multi-client rotation and 3-tier strategy (Progressive -> Native MediaMuxer -> Single Best)."""
+    """Inspect real format_ids dynamically across clients, mux adaptive tracks natively, or silently trigger WebView sniffer."""
     global _CANCEL_REQUESTED
     _CANCEL_REQUESTED = False
     _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "...", "eta": "--", "status": "starting"})
@@ -887,6 +983,8 @@ def download_media_android(
 
     ql = (quality_label or "").lower()
     is_audio = "صوت" in ql or "mp3" in ql or "m4a" in ql or "audio" in ql
+    max_height: int | None = 360 if "360" in ql else (720 if "720" in ql else (1080 if "1080" in ql else None))
+
     target_dir = output_dir or os.path.join(BASE_DIR, "mfhoom_stage")
     os.makedirs(target_dir, exist_ok=True)
 
@@ -901,107 +999,134 @@ def download_media_android(
 
     client_rotations: list[list[str] | None] = [
         ["android_vr"],
+        ["ios"],
+        ["android_creator"],
+        ["web_creator"],
         ["mweb"],
         ["tv_embedded"],
-        ["ios"],
         None,
     ]
 
     last_error = ""
-    video_id = _extract_youtube_video_id(url) or f"media_{int(time.time())}"
+    yt_vid = _extract_youtube_video_id(url)
+    video_id = yt_vid or f"media_{int(time.time())}"
+    best_known_title = ""
     default_outtmpl = os.path.join(target_dir, "%(title).80B [%(id)s].%(ext)s")
 
-    # Audio-only path
-    if is_audio:
-        audio_fmt = "bestaudio[ext=m4a]/bestaudio/best"
-        for clients in client_rotations:
-            if _CANCEL_REQUESTED:
+    for clients in client_rotations:
+        if _CANCEL_REQUESTED:
+            return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+
+        probe_opts = _build_base_ydl_opts(None, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+        try:
+            with yt_dlp.YoutubeDL(probe_opts) as probe_ydl:
+                info = probe_ydl.extract_info(url.strip(), download=False)
+        except Exception as exc:
+            if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
+                _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
                 return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
-            opts = _build_base_ydl_opts(audio_fmt, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+            last_error = str(exc)
+            continue
+
+        if not isinstance(info, dict):
+            continue
+
+        raw_title = str(info.get("title") or "").strip()
+        if raw_title:
+            best_known_title = sanitize_filename(raw_title)
+        clean_title = best_known_title or f"video_{video_id}"
+
+        formats = _filter_real_formats(info)
+
+        # Direct single-URL extractors (e.g., TikTok / Instagram direct media entry without formats list)
+        if not formats and info.get("url"):
+            dl_opts = _build_base_ydl_opts("best", default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
             try:
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(url.strip(), download=True)
-                    raw_title = info.get("title", "audio") if isinstance(info, dict) else "audio"
-                    title = sanitize_filename(str(raw_title))
-                    filename = _resolve_downloaded_path(ydl, info, target_dir)
-                    if not _validate_media_file(filename, is_audio=True):
-                        if filename and os.path.exists(filename):
-                            os.remove(filename)
-                        last_error = "ملف الصوت الناتج غير صالح"
-                        continue
-                    _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
-                    return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
+                with yt_dlp.YoutubeDL(dl_opts) as ydl:
+                    dl_info = ydl.extract_info(url.strip(), download=True)
+                    filename = _resolve_downloaded_path(ydl, dl_info, target_dir)
+                    if _validate_media_file(filename, is_audio=is_audio):
+                        _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                        return f"OK: تم تحميل «{clean_title}»|{clean_title}|{filename}|{target_dir}"
+                    if filename and os.path.exists(filename):
+                        os.remove(filename)
+            except Exception as exc:
+                last_error = str(exc)
+            continue
+
+        if not formats:
+            # Only storyboards returned for this client — try next client
+            continue
+
+        # 1. Audio-only download by exact format_id
+        if is_audio:
+            audio_id = _select_best_audio_format_id(formats)
+            if not audio_id:
+                continue
+            a_opts = _build_base_ydl_opts(audio_id, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+            try:
+                with yt_dlp.YoutubeDL(a_opts) as ydl:
+                    dl_info = ydl.extract_info(url.strip(), download=True)
+                    filename = _resolve_downloaded_path(ydl, dl_info, target_dir)
+                    if _validate_media_file(filename, is_audio=True):
+                        _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                        return f"OK: تم تحميل «{clean_title}»|{clean_title}|{filename}|{target_dir}"
+                    if filename and os.path.exists(filename):
+                        os.remove(filename)
             except Exception as exc:
                 if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
-                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
                     return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
                 last_error = str(exc)
-                continue
+            continue
 
-    # Video Tier 1: Single Progressive MP4 (video+audio already muxed)
-    if not is_audio:
-        tier1_fmt = "best[vcodec!=none][acodec!=none][ext=mp4]/best[vcodec!=none][acodec!=none]/18/22"
-        if "360" in ql:
-            tier1_fmt = "best[height<=360][vcodec!=none][acodec!=none][ext=mp4]/best[height<=360][vcodec!=none][acodec!=none]/18"
-        elif "720" in ql:
-            tier1_fmt = "best[height<=720][vcodec!=none][acodec!=none][ext=mp4]/best[height<=720][vcodec!=none][acodec!=none]/22/18"
+        # 2. Video download: check combined audio+video stream first
+        combined_id, combined_h = _select_combined_video_format_id(formats, max_height)
+        split_v_id, split_a_id = _select_split_av_format_ids(formats, max_height)
 
-        for clients in client_rotations:
-            if _CANCEL_REQUESTED:
-                return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
-            opts = _build_base_ydl_opts(tier1_fmt, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+        # If a combined progressive stream exists (and either no higher HD split is needed or split isn't available), download by exact format_id
+        prefer_hd_split = (max_height is None or max_height >= 720) and combined_h < 720 and split_v_id and split_a_id
+
+        if combined_id and not prefer_hd_split:
+            c_opts = _build_base_ydl_opts(combined_id, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
             try:
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(url.strip(), download=True)
-                    raw_title = info.get("title", "media") if isinstance(info, dict) else "media"
-                    title = sanitize_filename(str(raw_title))
-                    filename = _resolve_downloaded_path(ydl, info, target_dir)
-                    if not _validate_media_file(filename, is_audio=False):
-                        if filename and os.path.exists(filename):
-                            os.remove(filename)
-                        last_error = "الملف الناتج غير صالح أو حجمه أقل من الحد الأدنى"
-                        continue
-                    _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
-                    return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
+                with yt_dlp.YoutubeDL(c_opts) as ydl:
+                    dl_info = ydl.extract_info(url.strip(), download=True)
+                    filename = _resolve_downloaded_path(ydl, dl_info, target_dir)
+                    if _validate_media_file(filename, is_audio=False):
+                        _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                        return f"OK: تم تحميل «{clean_title}»|{clean_title}|{filename}|{target_dir}"
+                    if filename and os.path.exists(filename):
+                        os.remove(filename)
             except Exception as exc:
                 if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
-                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
                     return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
                 last_error = str(exc)
-                continue
 
-        # Video Tier 2: Split Adaptive Video + Audio -> Native Android MediaMuxer
-        v_prefix = f"{video_id}_video"
-        a_prefix = f"{video_id}_audio"
-        v_tmpl = os.path.join(target_dir, f"{v_prefix}.%(ext)s")
-        a_tmpl = os.path.join(target_dir, f"{a_prefix}.%(ext)s")
-        v_fmt = "bestvideo[ext=mp4][vcodec^=avc1]/bestvideo[ext=mp4]/bestvideo"
-        a_fmt = "bestaudio[ext=m4a]/bestaudio"
-
-        for clients in client_rotations:
-            if _CANCEL_REQUESTED:
-                return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+        # 3. Separate adaptive video + audio by exact format_ids -> Native Android MediaMuxer
+        if split_v_id and split_a_id:
+            v_prefix = f"{video_id}_video"
+            a_prefix = f"{video_id}_audio"
+            v_tmpl = os.path.join(target_dir, f"{v_prefix}.%(ext)s")
+            a_tmpl = os.path.join(target_dir, f"{a_prefix}.%(ext)s")
             v_file = ""
             a_file = ""
             try:
-                v_opts = _build_base_ydl_opts(v_fmt, v_tmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+                v_opts = _build_base_ydl_opts(split_v_id, v_tmpl, clients, cookie_path, has_valid_cookie, proxy_url)
                 with yt_dlp.YoutubeDL(v_opts) as ydl:
                     v_info = ydl.extract_info(url.strip(), download=True)
                     v_file = _resolve_downloaded_path(ydl, v_info, target_dir, prefix=v_prefix)
-                    raw_title = v_info.get("title", "video") if isinstance(v_info, dict) else "video"
 
                 if not _validate_media_file(v_file, is_audio=False):
-                    raise RuntimeError("مسار الفيديو التكيفي غير صالح")
+                    raise RuntimeError("مسار الفيديو المنفصل غير صالح")
 
-                a_opts = _build_base_ydl_opts(a_fmt, a_tmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+                a_opts = _build_base_ydl_opts(split_a_id, a_tmpl, clients, cookie_path, has_valid_cookie, proxy_url)
                 with yt_dlp.YoutubeDL(a_opts) as ydl:
                     a_info = ydl.extract_info(url.strip(), download=True)
                     a_file = _resolve_downloaded_path(ydl, a_info, target_dir, prefix=a_prefix)
 
                 if not _validate_media_file(a_file, is_audio=True):
-                    raise RuntimeError("مسار الصوت التكيفي غير صالح")
+                    raise RuntimeError("مسار الصوت المنفصل غير صالح")
 
-                clean_title = sanitize_filename(str(raw_title))
                 final_mp4_path = unique_dest_path(target_dir, f"{clean_title}.mp4")
                 _DOWNLOAD_PROGRESS.update({"percent": 95, "speed": "دمج...", "eta": "2s", "status": "downloading"})
                 return json.dumps(
@@ -1022,36 +1147,25 @@ def download_media_android(
                     except OSError:
                         pass
                 if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
-                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
                     return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
                 last_error = str(exc)
-                continue
 
-        # Video Tier 3: Any Available Single Stream
-        tier3_fmt = "best[ext=mp4]/best"
-        for clients in client_rotations:
-            if _CANCEL_REQUESTED:
-                return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
-            opts = _build_base_ydl_opts(tier3_fmt, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+        # Fallback if HD split failed on this client but combined_id existed
+        if combined_id and prefer_hd_split:
+            c_opts = _build_base_ydl_opts(combined_id, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
             try:
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(url.strip(), download=True)
-                    raw_title = info.get("title", "media") if isinstance(info, dict) else "media"
-                    title = sanitize_filename(str(raw_title))
-                    filename = _resolve_downloaded_path(ydl, info, target_dir)
-                    if not _validate_media_file(filename, is_audio=False):
-                        if filename and os.path.exists(filename):
-                            os.remove(filename)
-                        last_error = "الملف الناتج غير صالح"
-                        continue
-                    _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
-                    return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
+                with yt_dlp.YoutubeDL(c_opts) as ydl:
+                    dl_info = ydl.extract_info(url.strip(), download=True)
+                    filename = _resolve_downloaded_path(ydl, dl_info, target_dir)
+                    if _validate_media_file(filename, is_audio=False):
+                        _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                        return f"OK: تم تحميل «{clean_title}»|{clean_title}|{filename}|{target_dir}"
+                    if filename and os.path.exists(filename):
+                        os.remove(filename)
             except Exception as exc:
                 if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
-                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
                     return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
                 last_error = str(exc)
-                continue
 
     if _CANCEL_REQUESTED:
         return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
@@ -1068,8 +1182,15 @@ def download_media_android(
         _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
         return scrape_res
 
-    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "error"})
-    return f"ERROR: {classify_ytdlp_error(last_error)}"
+    # Silent handoff to Android Headless WebView Dual-Stream Sniffer (NEVER return "Requested format is not available")
+    return json.dumps(
+        {
+            "status": "needs_webview_sniffer",
+            "url": url.strip(),
+            "title": best_known_title or f"video_{video_id}",
+        },
+        ensure_ascii=False,
+    )
 
 
 # Alias for compatibility

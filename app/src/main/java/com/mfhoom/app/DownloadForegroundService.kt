@@ -244,85 +244,192 @@ class DownloadForegroundService : Service() {
                     ).toString()
                 }
 
-                // Handle Tier-2 split streams needing native Android MediaMuxer
+                // Handle JSON status responses from mfhoom_core (needs_mux / needs_webview_sniffer)
+                var snifferTargetUrl = url
+                var snifferTitle = ""
                 if (rawResult.trimStart().startsWith("{")) {
                     try {
                         val json = JSONObject(rawResult)
-                        if (json.optString("status") == "needs_webview_sniffer") { rawResult = "SNIFF_FALLBACK" } else if (json.optString("status") == "needs_mux") {
-                            val vPath = json.optString("video_path", "")
-                            val aPath = json.optString("audio_path", "")
-                            val outPath = json.optString("output_path", "")
-                            val muxTitle = json.optString("title", "video").ifBlank { "video" }
+                        when (json.optString("status")) {
+                            "needs_webview_sniffer" -> {
+                                snifferTargetUrl = json.optString("url", url).ifBlank { url }
+                                snifferTitle = json.optString("title", "")
+                                rawResult = "SNIFF_FALLBACK"
+                            }
+                            "needs_mux" -> {
+                                val vPath = json.optString("video_path", "")
+                                val aPath = json.optString("audio_path", "")
+                                val outPath = json.optString("output_path", "")
+                                val muxTitle = json.optString("title", "video").ifBlank { "video" }
 
-                            _downloadState.value = DownloadProgress(
-                                isRunning = true,
-                                title = muxTitle,
-                                message = "⏳ جاري دمج الصوت والصورة...",
-                                isSuccess = false,
-                                isVideo = isVideo,
-                                percent = 96,
-                                speed = "MediaMuxer",
-                                eta = "2s"
-                            )
-                            notificationManager.notify(
-                                NOTIFICATION_ID,
-                                buildNotification("⏳ جاري دمج الصوت والصورة...", true, 96)
-                            )
+                                _downloadState.value = DownloadProgress(
+                                    isRunning = true,
+                                    title = muxTitle,
+                                    message = "⏳ جاري دمج الصوت والصورة...",
+                                    isSuccess = false,
+                                    isVideo = isVideo,
+                                    percent = 96,
+                                    speed = "MediaMuxer",
+                                    eta = "2s"
+                                )
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification("⏳ جاري دمج الصوت والصورة...", true, 96)
+                                )
 
-                            val muxOk = MediaMuxerHelper.muxVideoAndAudio(vPath, aPath, outPath)
-                            rawResult = if (muxOk) {
-                                "OK: تم تحميل ودمج «$muxTitle»|$muxTitle|$outPath|${stageDir.absolutePath}"
-                            } else {
-                                try { File(vPath).delete() } catch (_: Throwable) {}
-                                try { File(aPath).delete() } catch (_: Throwable) {}
-                                "ERROR: فشل دمج الفيديو والصوت على الهاتف"
+                                val muxOk = MediaMuxerHelper.muxVideoAndAudio(vPath, aPath, outPath)
+                                rawResult = if (muxOk) {
+                                    "OK: تم تحميل ودمج «$muxTitle»|$muxTitle|$outPath|${stageDir.absolutePath}"
+                                } else {
+                                    try { File(vPath).delete() } catch (_: Throwable) {}
+                                    try { File(aPath).delete() } catch (_: Throwable) {}
+                                    "SNIFF_FALLBACK"
+                                }
                             }
                         }
                     } catch (_: Throwable) {}
                 }
 
-                // Methods 4 & 5: Headless WebView Sniffer + OkHttp Fallback (NEVER pass raw social webpages directly)
+                // Methods 4 & 5: Headless WebView Dual-Stream Sniffer + OkHttp + MediaMuxer
                 if (!rawResult.startsWith("OK") && !cancelRequested) {
                     _downloadState.value = _downloadState.value?.copy(
-                        message = "🛰️ جاري تفعيل المحرك البديل (WebView Sniffer + OkHttp)..."
+                        message = "🛰️ جاري استخراج البث المباشر (WebView Sniffer + OkHttp)..."
                     )
                     val isAudio = isVideo && (quality.contains("صوت") || quality.contains("MP3", ignoreCase = true))
-                    val sniffed = WebViewMediaSniffer.sniffMediaUrl(applicationContext, url, isAudio = isAudio)
-                    val directTargetUrl = sniffed ?: if (!isRawWebpageUrl(url)) url else null
+                    val streams = WebViewMediaSniffer.sniffDualMediaStreams(
+                        context = applicationContext,
+                        pageUrl = snifferTargetUrl,
+                        isAudio = isAudio
+                    )
 
-                    if (directTargetUrl != null) {
-                        val fallbackExt = when {
-                            !isVideo -> if (imageFormat == "original") "jpg" else imageFormat
-                            isAudio -> "m4a"
-                            else -> "mp4"
-                        }
-                        val stageDest = File(stageDir, "mfhoom_${System.currentTimeMillis()}.$fallbackExt")
-                        val okHttpSuccess = WebViewMediaSniffer.downloadDirectWithOkHttp(
-                            directUrl = directTargetUrl,
-                            destFile = stageDest,
+                    val cleanTitle = snifferTitle
+                        .replace(Regex("[#<>:\"/\\\\|?*\\x00-\\x1f]"), "_")
+                        .ifBlank { "mfhoom_${System.currentTimeMillis()}" }
+
+                    if (!isAudio && streams.combinedUrl == null && streams.videoUrl != null && streams.audioUrl != null) {
+                        val vStage = File(stageDir, "${cleanTitle}_wv_v.mp4")
+                        val aStage = File(stageDir, "${cleanTitle}_wv_a.m4a")
+                        val vOk = WebViewMediaSniffer.downloadDirectWithOkHttp(
+                            directUrl = streams.videoUrl,
+                            destFile = vStage,
                             proxyUrl = proxyUrl,
-                            isVideo = isVideo,
-                            isAudio = isAudio
+                            isVideo = true,
+                            isAudio = false
                         ) { pct ->
+                            val scaled = (pct * 75) / 100
                             _downloadState.value = DownloadProgress(
                                 isRunning = true,
-                                title = "جاري التحميل (OkHttp)...",
-                                message = "⬇️ $pct% عبر قناة الاتصال المباشر",
+                                title = "جاري تحميل مسار الفيديو...",
+                                message = "⬇️ $scaled% عبر WebView + OkHttp",
                                 isSuccess = false,
-                                isVideo = isVideo,
-                                percent = pct,
+                                isVideo = true,
+                                percent = scaled,
                                 speed = "OkHttp",
                                 eta = "--"
                             )
                         }
-                        if (okHttpSuccess) {
-                            val t = stageDest.nameWithoutExtension
-                            rawResult = "OK: تم تحميل «$t» (OkHttp)|$t|${stageDest.absolutePath}|${stageDir.absolutePath}"
-                        } else if (!rawResult.startsWith("ERROR")) {
-                            rawResult = "ERROR: تعذر استخراج بث فيديو صالح من الرابط"
+                        val aOk = if (vOk && !cancelRequested) {
+                            WebViewMediaSniffer.downloadDirectWithOkHttp(
+                                directUrl = streams.audioUrl,
+                                destFile = aStage,
+                                proxyUrl = proxyUrl,
+                                isVideo = true,
+                                isAudio = true
+                            ) { pct ->
+                                val scaled = 75 + ((pct * 20) / 100)
+                                _downloadState.value = DownloadProgress(
+                                    isRunning = true,
+                                    title = "جاري تحميل مسار الصوت...",
+                                    message = "⬇️ $scaled% عبر WebView + OkHttp",
+                                    isSuccess = false,
+                                    isVideo = true,
+                                    percent = scaled,
+                                    speed = "OkHttp",
+                                    eta = "--"
+                                )
+                            }
+                        } else false
+
+                        if (vOk && aOk) {
+                            val muxOut = File(stageDir, "$cleanTitle.mp4")
+                            _downloadState.value = DownloadProgress(
+                                isRunning = true,
+                                title = cleanTitle,
+                                message = "⏳ جاري دمج الصوت والصورة...",
+                                isSuccess = false,
+                                isVideo = true,
+                                percent = 97,
+                                speed = "MediaMuxer",
+                                eta = "2s"
+                            )
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("⏳ جاري دمج الصوت والصورة...", true, 97)
+                            )
+                            val muxSuccess = MediaMuxerHelper.muxVideoAndAudio(
+                                vStage.absolutePath,
+                                aStage.absolutePath,
+                                muxOut.absolutePath
+                            )
+                            if (muxSuccess) {
+                                rawResult = "OK: تم تحميل ودمج «$cleanTitle»|$cleanTitle|${muxOut.absolutePath}|${stageDir.absolutePath}"
+                            } else if (vStage.exists() && vStage.length() > 150L * 1024L) {
+                                try { aStage.delete() } catch (_: Throwable) {}
+                                rawResult = "OK: تم تحميل «$cleanTitle»|$cleanTitle|${vStage.absolutePath}|${stageDir.absolutePath}"
+                            } else {
+                                try { vStage.delete() } catch (_: Throwable) {}
+                                try { aStage.delete() } catch (_: Throwable) {}
+                            }
+                        } else {
+                            try { vStage.delete() } catch (_: Throwable) {}
+                            try { aStage.delete() } catch (_: Throwable) {}
                         }
-                    } else if (!rawResult.startsWith("ERROR")) {
-                        rawResult = "ERROR: لم يعثر المستخرج على رابط بث مباشر (جرّب ملف cookies.txt حديث)"
+                    }
+
+                    if (!rawResult.startsWith("OK") && !cancelRequested) {
+                        val singleTarget = when {
+                            isAudio -> streams.audioUrl ?: streams.combinedUrl
+                            streams.combinedUrl != null -> streams.combinedUrl
+                            streams.videoUrl != null -> streams.videoUrl
+                            !isRawWebpageUrl(snifferTargetUrl) -> snifferTargetUrl
+                            else -> null
+                        }
+
+                        if (singleTarget != null) {
+                            val fallbackExt = when {
+                                !isVideo -> if (imageFormat == "original") "jpg" else imageFormat
+                                isAudio -> "m4a"
+                                else -> "mp4"
+                            }
+                            val stageDest = File(stageDir, "$cleanTitle.$fallbackExt")
+                            val okHttpSuccess = WebViewMediaSniffer.downloadDirectWithOkHttp(
+                                directUrl = singleTarget,
+                                destFile = stageDest,
+                                proxyUrl = proxyUrl,
+                                isVideo = isVideo,
+                                isAudio = isAudio
+                            ) { pct ->
+                                _downloadState.value = DownloadProgress(
+                                    isRunning = true,
+                                    title = "جاري التحميل (OkHttp)...",
+                                    message = "⬇️ $pct% عبر قناة الاتصال المباشر",
+                                    isSuccess = false,
+                                    isVideo = isVideo,
+                                    percent = pct,
+                                    speed = "OkHttp",
+                                    eta = "--"
+                                )
+                            }
+                            if (okHttpSuccess) {
+                                rawResult = "OK: تم تحميل «$cleanTitle» (OkHttp)|$cleanTitle|${stageDest.absolutePath}|${stageDir.absolutePath}"
+                            }
+                        }
+                    }
+
+                    if (!rawResult.startsWith("OK")) {
+                        if (!rawResult.startsWith("ERROR") || rawResult.contains("Requested format is not available", ignoreCase = true)) {
+                            rawResult = "ERROR: تعذر استخراج بث الفيديو حالياً — تأكد من تسجيل الدخول في حسابات جوجل (cookies.txt) أو جرّب تبديل خادم VPN"
+                        }
                     }
                 }
 

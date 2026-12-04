@@ -58,6 +58,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val unknownSourcesPermLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        InAppUpdateManager.onHostResumed(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val localePrefs = getSharedPreferences("mfhoom_v4_prefs", Context.MODE_PRIVATE)
         if (!localePrefs.getBoolean("locale_initialized_v4", false)) {
@@ -95,6 +99,7 @@ class MainActivity : AppCompatActivity() {
             observeTransportStatus()
             restorePersistentVaultOnLaunch()
             handleDeepLinkIntent(intent)
+            InAppUpdateManager.registerPermissionLauncher(unknownSourcesPermLauncher)
             RollbackManager.checkPendingVerificationOnLaunch(this)
             InAppUpdateManager.checkForUpdates(this, manualTrigger = false)
 

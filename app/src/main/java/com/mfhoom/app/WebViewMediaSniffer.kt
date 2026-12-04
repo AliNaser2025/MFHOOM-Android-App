@@ -25,9 +25,18 @@ import java.net.URI
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+data class SniffedMediaStreams(
+    val combinedUrl: String? = null,
+    val videoUrl: String? = null,
+    val audioUrl: String? = null
+) {
+    val hasAny: Boolean
+        get() = combinedUrl != null || videoUrl != null || audioUrl != null
+}
+
 /**
  * Methods 4 & 5 of the VPN/Proxy Resilient Extraction Waterfall:
- * - Method 4: Silent Headless WebView Media Sniffer (YouTube progressive & range-stripped googlevideo)
+ * - Method 4: Headless WebView Dual-Stream Media Sniffer (auto-plays m.youtube.com, captures video + audio googlevideo URLs)
  * - Method 5: Native OkHttp Downloader (HTTP/2 + HTTP/1.1, system/InetAddress DNS, Optional Proxy, Content-Type & magic-byte validation)
  */
 object WebViewMediaSniffer {
@@ -35,18 +44,64 @@ object WebViewMediaSniffer {
     private const val MIN_VIDEO_BYTES = 150L * 1024L
     private const val MIN_AUDIO_BYTES = 20L * 1024L
 
-    @SuppressLint("SetJavaScriptEnabled")
+    fun extractYoutubeVideoId(url: String): String? {
+        val m = Regex("(?:v=|/shorts/|youtu\\.be/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(url.trim())
+        return m?.groupValues?.getOrNull(1)
+    }
+
     suspend fun sniffMediaUrl(
         context: Context,
         pageUrl: String,
         isAudio: Boolean = false,
-        timeoutMs: Long = 20_000L
+        timeoutMs: Long = 22_000L
     ): String? {
-        val deferred = CompletableDeferred<String?>()
+        val streams = sniffDualMediaStreams(context, pageUrl, isAudio = isAudio, timeoutMs = timeoutMs)
+        return if (isAudio) {
+            streams.audioUrl ?: streams.combinedUrl
+        } else {
+            streams.combinedUrl ?: streams.videoUrl
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    suspend fun sniffDualMediaStreams(
+        context: Context,
+        pageUrl: String,
+        isAudio: Boolean = false,
+        timeoutMs: Long = 22_000L
+    ): SniffedMediaStreams {
+        val deferred = CompletableDeferred<SniffedMediaStreams>()
         val mainHandler = Handler(Looper.getMainLooper())
         var webView: WebView? = null
-        var fallbackCandidate: String? = null
-        var fallbackScheduled = false
+
+        @Volatile var combinedCandidate: String? = null
+        @Volatile var videoCandidate: String? = null
+        @Volatile var audioCandidate: String? = null
+        var partialSettleScheduled = false
+
+        val ytId = extractYoutubeVideoId(pageUrl)
+        val loadTargetUrl = if (ytId != null) {
+            "https://m.youtube.com/watch?v=$ytId&autoplay=1"
+        } else {
+            pageUrl.trim()
+        }
+
+        val autoplayJs = """
+            (function() {
+                try {
+                    var btn = document.querySelector('.ytp-large-play-button, button.ytp-play-button, button[aria-label*="Play"], button[aria-label*="تشغيل"]');
+                    if (btn) btn.click();
+                    var v = document.querySelector('video');
+                    if (v) {
+                        v.muted = false;
+                        var p = v.play();
+                        if (p && p.catch) {
+                            p.catch(function() { v.muted = true; v.play(); });
+                        }
+                    }
+                } catch (e) {}
+            })();
+        """.trimIndent()
 
         mainHandler.post {
             try {
@@ -60,55 +115,103 @@ object WebViewMediaSniffer {
                     "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
                 wv.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        try {
+                            view?.evaluateJavascript(autoplayJs, null)
+                            mainHandler.postDelayed({
+                                if (!deferred.isCompleted) {
+                                    try { view?.evaluateJavascript(autoplayJs, null) } catch (_: Throwable) {}
+                                }
+                            }, 1_600L)
+                        } catch (_: Throwable) {}
+                    }
+
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val rawUrl = request?.url?.toString() ?: return null
                         if (deferred.isCompleted) return null
 
                         val lower = rawUrl.lowercase(Locale.US)
                         if (lower.contains("googlevideo.com/videoplayback")) {
+                            val stripped = stripGoogleVideoRangeParams(rawUrl)
                             val isCombinedItag = Regex("[?&]itag=(18|22)(?:&|$)").containsMatchIn(lower)
-                            val isMp4VideoMime = (lower.contains("mime=video%2fmp4") || lower.contains("mime=video/mp4"))
-                            val isMp4AudioMime = (lower.contains("mime=audio%2fmp4") || lower.contains("mime=audio/mp4") || Regex("[?&]itag=140(?:&|$)").containsMatchIn(lower))
-
-                            if (isAudio) {
-                                if (isMp4AudioMime) {
-                                    deferred.complete(stripGoogleVideoRangeParams(rawUrl))
-                                }
-                                return null
-                            }
+                            val isVideoMime = lower.contains("mime=video")
+                            val isMp4Video = lower.contains("mime=video%2fmp4") || lower.contains("mime=video/mp4")
+                            val isAudioMime = lower.contains("mime=audio") || Regex("[?&]itag=(140|139|251)(?:&|$)").containsMatchIn(lower)
+                            val isMp4Audio = lower.contains("mime=audio%2fmp4") || lower.contains("mime=audio/mp4") || Regex("[?&]itag=(140|139)(?:&|$)").containsMatchIn(lower)
 
                             if (isCombinedItag) {
-                                deferred.complete(stripGoogleVideoRangeParams(rawUrl))
+                                combinedCandidate = stripped
+                                if (!isAudio) {
+                                    deferred.complete(SniffedMediaStreams(combinedUrl = stripped))
+                                    return null
+                                }
+                            }
+
+                            if (isVideoMime) {
+                                if (videoCandidate == null || isMp4Video) {
+                                    videoCandidate = stripped
+                                }
+                            }
+
+                            if (isAudioMime) {
+                                if (audioCandidate == null || isMp4Audio) {
+                                    audioCandidate = stripped
+                                }
+                            }
+
+                            if (isAudio && audioCandidate != null) {
+                                deferred.complete(SniffedMediaStreams(audioUrl = audioCandidate))
                                 return null
                             }
 
-                            if (isMp4VideoMime && fallbackCandidate == null) {
-                                fallbackCandidate = stripGoogleVideoRangeParams(rawUrl)
-                                if (!fallbackScheduled) {
-                                    fallbackScheduled = true
-                                    mainHandler.postDelayed({
-                                        if (!deferred.isCompleted && fallbackCandidate != null) {
-                                            deferred.complete(fallbackCandidate)
-                                        }
-                                    }, 3_000L)
-                                }
+                            if (!isAudio && videoCandidate != null && audioCandidate != null) {
+                                deferred.complete(
+                                    SniffedMediaStreams(
+                                        combinedUrl = combinedCandidate,
+                                        videoUrl = videoCandidate,
+                                        audioUrl = audioCandidate
+                                    )
+                                )
+                                return null
+                            }
+
+                            if (!isAudio && videoCandidate != null && !partialSettleScheduled) {
+                                partialSettleScheduled = true
+                                mainHandler.postDelayed({
+                                    if (!deferred.isCompleted) {
+                                        deferred.complete(
+                                            SniffedMediaStreams(
+                                                combinedUrl = combinedCandidate,
+                                                videoUrl = videoCandidate,
+                                                audioUrl = audioCandidate
+                                            )
+                                        )
+                                    }
+                                }, 4_000L)
                             }
                             return null
                         }
 
                         if (looksLikeDirectMediaStream(lower, isAudio)) {
-                            deferred.complete(rawUrl)
+                            combinedCandidate = rawUrl
+                            deferred.complete(SniffedMediaStreams(combinedUrl = rawUrl))
                         }
                         return null
                     }
                 }
-                wv.loadUrl(pageUrl)
+                wv.loadUrl(loadTargetUrl)
             } catch (_: Throwable) {
-                if (!deferred.isCompleted) deferred.complete(null)
+                if (!deferred.isCompleted) deferred.complete(SniffedMediaStreams())
             }
         }
 
-        val result = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: fallbackCandidate
+        val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
+            ?: SniffedMediaStreams(
+                combinedUrl = combinedCandidate,
+                videoUrl = videoCandidate,
+                audioUrl = audioCandidate
+            )
         mainHandler.post {
             try {
                 webView?.stopLoading()
@@ -219,6 +322,7 @@ object WebViewMediaSniffer {
                     "User-Agent",
                     "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
                 )
+                .header("Referer", "https://www.youtube.com/")
                 .build()
             val resp = client.newCall(req).execute()
             val contentType = resp.header("Content-Type")
