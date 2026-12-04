@@ -11,11 +11,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.dnsoverhttps.DnsOverHttps
 import java.io.File
 import java.io.FileOutputStream
 import java.net.InetAddress
@@ -134,34 +133,23 @@ object WebViewMediaSniffer {
     }
 
     private fun buildResilientOkHttpClient(proxyUrl: String?): OkHttpClient {
-        val bootstrapClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .build()
-
-        val dohDns = try {
-            DnsOverHttps.Builder()
-                .client(bootstrapClient)
-                .url("https://1.1.1.1/dns-query".toHttpUrl())
-                .bootstrapDnsHosts(
-                    InetAddress.getByName("1.1.1.1"),
-                    InetAddress.getByName("8.8.8.8")
-                )
-                .build()
-        } catch (_: Throwable) {
-            null
+        val vpnResilientDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                return try {
+                    Dns.SYSTEM.lookup(hostname)
+                } catch (_: Throwable) {
+                    InetAddress.getAllByName(hostname).toList()
+                }
+            }
         }
 
         val builder = OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .dns(vpnResilientDns)
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
-
-        if (dohDns != null) {
-            builder.dns(dohDns)
-        }
 
         if (!proxyUrl.isNullOrBlank()) {
             try {
