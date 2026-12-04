@@ -244,18 +244,6 @@ class DownloaderFragment : Fragment() {
 
     private fun pasteFromClipboard() {
         val ctx = context ?: return
-        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
-        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
-        btnToggleProxy.setOnClickListener {
-            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        btnSaveProxy.setOnClickListener {
-            val proxyVal = etProxyUrl.text.toString().trim()
-            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
-            llProxyContainer.visibility = View.GONE
-            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
-        }
-        updateVpnBadge(ctx)
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = cm.primaryClip
         if (clip != null && clip.itemCount > 0) {
@@ -287,19 +275,7 @@ class DownloaderFragment : Fragment() {
             val f = File(p)
             if (f.exists() && f.length() > 50) return f.absolutePath
         }
-        val ctx = context ?: return
-        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
-        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
-        btnToggleProxy.setOnClickListener {
-            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        btnSaveProxy.setOnClickListener {
-            val proxyVal = etProxyUrl.text.toString().trim()
-            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
-            llProxyContainer.visibility = View.GONE
-            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
-        }
-        updateVpnBadge(ctx) null
+        val ctx = context ?: return null
         val accountFile = File(ctx.filesDir, "cookies.txt")
         if (accountFile.exists() && accountFile.length() > 50) {
             return accountFile.absolutePath
@@ -352,18 +328,6 @@ class DownloaderFragment : Fragment() {
         val language = spLanguage.selectedItem.toString()
         val effectiveCookies = resolveActiveCookiesPath()
         val ctx = context ?: return
-        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
-        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
-        btnToggleProxy.setOnClickListener {
-            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        btnSaveProxy.setOnClickListener {
-            val proxyVal = etProxyUrl.text.toString().trim()
-            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
-            llProxyContainer.visibility = View.GONE
-            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
-        }
-        updateVpnBadge(ctx)
 
         val stageDir = File(ctx.cacheDir, "mfhoom_stage").apply { mkdirs() }.absolutePath
         val proxyUrl = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
@@ -393,18 +357,6 @@ class DownloaderFragment : Fragment() {
         val downloadAll = cbAllImages.isChecked
         val effectiveCookies = resolveActiveCookiesPath()
         val ctx = context ?: return
-        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
-        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
-        btnToggleProxy.setOnClickListener {
-            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        btnSaveProxy.setOnClickListener {
-            val proxyVal = etProxyUrl.text.toString().trim()
-            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
-            llProxyContainer.visibility = View.GONE
-            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
-        }
-        updateVpnBadge(ctx)
 
         val stageDir = File(ctx.cacheDir, "mfhoom_stage").apply { mkdirs() }.absolutePath
         val proxyUrl = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
