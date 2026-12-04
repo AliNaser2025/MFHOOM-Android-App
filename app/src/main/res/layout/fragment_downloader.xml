@@ -12,7 +12,7 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Status -->
+        <!-- Status & Live VPN Badge -->
         <TextView
             android:id="@+id/tvPythonStatus"
             android:layout_width="match_parent"
@@ -22,7 +22,71 @@
             android:textSize="13sp"
             android:background="@color/mfhoom_surface"
             android:padding="10dp"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginBottom="6dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_card_rounded"
+            android:padding="8dp"
+            android:layout_marginBottom="10dp">
+
+            <TextView
+                android:id="@+id/tvVpnStatusBadge"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🌐 اتصال مباشر"
+                android:textColor="@color/mfhoom_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnToggleProxy"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:text="⚙️ بروكسي"
+                android:textSize="11sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_text_secondary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/llProxyContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@color/mfhoom_surface"
+            android:padding="8dp"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone">
+
+            <EditText
+                android:id="@+id/etProxyUrl"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="socks5://127.0.0.1:10808 أو http://..."
+                android:textColorHint="@color/mfhoom_text_muted"
+                android:textColor="@color/mfhoom_text_primary"
+                android:background="@color/mfhoom_surface_card"
+                android:padding="10dp"
+                android:textSize="12sp"
+                android:inputType="textUri"
+                android:layout_marginEnd="6dp" />
+
+            <Button
+                android:id="@+id/btnSaveProxy"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:text="حفظ"
+                android:textSize="11sp"
+                android:backgroundTint="@color/mfhoom_emerald"
+                android:textColor="@color/mfhoom_on_primary" />
+        </LinearLayout>
 
         <!-- URL input row with Paste and Clear buttons -->
         <LinearLayout

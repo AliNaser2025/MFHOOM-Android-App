@@ -309,10 +309,29 @@ object ChatRepository {
 
     @Synchronized
     fun addMessage(context: Context, msg: ChatMessage) {
+        addMessageIfAbsent(context, msg)
+    }
+
+    @Synchronized
+    fun addMessageIfAbsent(context: Context, msg: ChatMessage): Boolean {
         val all = loadAllMessages(context)
-        if (all.any { it.id == msg.id }) return
+        if (all.any { it.id == msg.id }) return false
         all.add(msg)
         saveAllMessages(context, all)
+        return true
+    }
+
+    fun getLastTimestampForRoom(context: Context, roomId: String): Long {
+        return loadAllMessages(context)
+            .filter { it.roomId == roomId }
+            .maxOfOrNull { it.timestamp } ?: 0L
+    }
+
+    fun getRecentMessageIdsForRoom(context: Context, roomId: String, limit: Int = 50): List<String> {
+        return loadAllMessages(context)
+            .filter { it.roomId == roomId }
+            .takeLast(limit)
+            .map { it.id }
     }
 
     @Synchronized

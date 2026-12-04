@@ -1,8 +1,12 @@
 package com.mfhoom.app
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +22,11 @@ class SettingsVaultFragment : Fragment() {
 
     private lateinit var btnOpenAccountsVault: Button
     private lateinit var btnOpenDownloadHistory: Button
+    private lateinit var tvAppVersionHeader: TextView
+    private lateinit var tvVersionRoadmapInfo: TextView
+    private lateinit var btnCheckUpdates: Button
+    private lateinit var btnOpenDevChannel: Button
+    private lateinit var btnIgnoreBatteryOpt: Button
     private lateinit var btnVaultSwitchLanguage: Button
     private lateinit var etCustomBrokerUrl: EditText
     private lateinit var btnSaveBrokerUrl: Button
@@ -43,6 +52,11 @@ class SettingsVaultFragment : Fragment() {
 
         btnOpenAccountsVault   = view.findViewById(R.id.btnOpenAccountsVault)
         btnOpenDownloadHistory = view.findViewById(R.id.btnOpenDownloadHistory)
+        tvAppVersionHeader     = view.findViewById(R.id.tvAppVersionHeader)
+        tvVersionRoadmapInfo   = view.findViewById(R.id.tvVersionRoadmapInfo)
+        btnCheckUpdates        = view.findViewById(R.id.btnCheckUpdates)
+        btnOpenDevChannel      = view.findViewById(R.id.btnOpenDevChannel)
+        btnIgnoreBatteryOpt    = view.findViewById(R.id.btnIgnoreBatteryOpt)
         btnVaultSwitchLanguage = view.findViewById(R.id.btnVaultSwitchLanguage)
         etCustomBrokerUrl        = view.findViewById(R.id.etCustomBrokerUrl)
         btnSaveBrokerUrl         = view.findViewById(R.id.btnSaveBrokerUrl)
@@ -68,6 +82,41 @@ class SettingsVaultFragment : Fragment() {
 
         btnOpenDownloadHistory.setOnClickListener {
             (activity as? MainActivity)?.openHistorySubTab()
+        }
+
+        refreshVersionCard()
+
+        btnCheckUpdates.setOnClickListener {
+            activity?.let { act -> InAppUpdateManager.checkForUpdates(act, manualTrigger = true) }
+        }
+
+        btnOpenDevChannel.setOnClickListener {
+            activity?.let { act ->
+                DeveloperChannelManager.openDeveloperPanel(act) {
+                    refreshVersionCard()
+                }
+            }
+        }
+
+        btnIgnoreBatteryOpt.setOnClickListener {
+            try {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:${ctx.packageName}")
+                    }
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${ctx.packageName}")
+                    }
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "تعذر فتح إعدادات البطارية", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         btnVaultSwitchLanguage.setOnClickListener {
@@ -158,7 +207,15 @@ class SettingsVaultFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        refreshVersionCard()
         refreshStorageUi()
+    }
+
+    private fun refreshVersionCard() {
+        val ctx = context ?: return
+        val isDev = DeveloperChannelManager.isDevStagingEnabled(ctx)
+        val chBadge = if (isDev) " • 🧪 قناة المطور (dev-staging)" else " • 🌍 القناة العامة"
+        tvAppVersionHeader.text = "إصدار التطبيق: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})$chBadge"
     }
 
     private fun refreshStorageUi() {

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Bold geometric "M" monogram centered cleanly inside the 66dp safe zone (x:24..84, y:26..80) -->
+    <path android:pathData="M26,78 L26,34 C26,30.5 29.5,28.5 32.5,31 L54,52 L75.5,31 C78.5,28.5 82,30.5 82,34 L82,78 C82,80.2 80.2,82 78,82 L71,82 C68.8,82 67,80.2 67,78 L67,49 L56.8,59 C55.2,60.5 52.8,60.5 51.2,59 L41,49 L41,78 C41,80.2 39.2,82 37,82 L30,82 C27.8,82 26,80.2 26,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="26"
+                android:startY="28"
+                android:endX="82"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FF00E676" />
+                <item android:offset="0.5" android:color="#FF25D366" />
+                <item android:offset="1.0" android:color="#FF00BFA5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glowing communication spark halo at top-right peak -->
+    <path
+        android:pathData="M80,26 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0"
+        android:fillColor="#4400E676" />
+
+    <!-- Crisp communication spark dot at top-right peak -->
+    <path
+        android:pathData="M80,26 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0"
+        android:fillColor="#FF53BDEB" />
+</vector>

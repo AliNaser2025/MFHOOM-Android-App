@@ -146,14 +146,19 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun playEntry(entry: PlaylistEntry) {
         val controller = mediaController ?: return
-        val file = File(entry.filePath)
-        if (!file.exists()) {
-            Toast.makeText(this, "الملف غير موجود: ${entry.filePath}", Toast.LENGTH_SHORT).show()
-            return
+        val uri: Uri = if (entry.filePath.startsWith("content://")) {
+            Uri.parse(entry.filePath)
+        } else {
+            val file = File(entry.filePath)
+            if (!file.exists()) {
+                Toast.makeText(this, "الملف غير موجود: ${entry.filePath}", Toast.LENGTH_SHORT).show()
+                return
+            }
+            Uri.fromFile(file)
         }
         tvPlayerTitle.text = entry.title
         val mediaItem = MediaItem.Builder()
-            .setUri(Uri.fromFile(file))
+            .setUri(uri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(entry.title).build())
             .build()
 

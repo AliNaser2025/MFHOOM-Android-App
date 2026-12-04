@@ -383,15 +383,15 @@ def is_valid_http_url(url: str) -> bool:
 
 
 def sanitize_filename(raw_name: str) -> str:
-    """Sanitize uploaded filename and prevent path traversal or reserved device names."""
+    """Sanitize filename (including # and illegal path chars) and truncate safely."""
     base = os.path.basename(raw_name.replace("\\", "/")).strip()
-    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", base).strip(". ")
+    cleaned = re.sub(r'[#<>:"/\\|?*\x00-\x1f]', "_", base).strip(". ")
     if not cleaned:
         return f"upload_{int(time.time())}.bin"
     stem, ext = os.path.splitext(cleaned)
     if stem.upper() in WINDOWS_RESERVED_NAMES:
         stem = f"_{stem}"
-    return f"{stem[:140]}{ext[:20]}"
+    return f"{stem[:80]}{ext[:20]}"
 
 
 def resolve_safe_child(root_dir: str, raw_name: str) -> str | None:
@@ -508,7 +508,70 @@ def get_android_video_format(quality_label: str) -> str:
     return "best[acodec!=none][vcodec!=none]/22/18/best"
 
 
-def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str = "720p") -> str:
+def _build_proxies(proxy_url: str | None) -> dict[str, str] | None:
+    if proxy_url and proxy_url.strip():
+        p = proxy_url.strip()
+        return {"http": p, "https": p}
+    return None
+
+
+def _scrape_direct_media_url(url: str, target_dir: str, is_audio: bool, proxy_url: str | None = None) -> str:
+    """Method 3: Direct HTML / OpenGraph / JSON media URL scraper fallback."""
+    try:
+        import requests
+    except ImportError:
+        return "ERROR: مكتبة requests غير متوفرة."
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    proxies = _build_proxies(proxy_url)
+    try:
+        resp = requests.get(url.strip(), headers=headers, proxies=proxies, timeout=20, allow_redirects=True, verify=False)
+        ct = resp.headers.get("Content-Type", "").lower()
+        found_url = None
+        if any(x in ct for x in ("video/", "audio/", "application/octet-stream")):
+            found_url = resp.url
+        else:
+            html = resp.text[:450_000]
+            patterns = [
+                r'<meta[^>]+property=["\']og:video(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
+                r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:video(?::secure_url)?["\']',
+                r'<meta[^>]+property=["\']og:audio["\'][^>]+content=["\']([^"\']+)["\']',
+                r'"contentUrl"\s*:\s*"(https?://[^"]+)"',
+                r'<video[^>]+src=["\'](https?://[^"\']+)["\']',
+                r'<source[^>]+src=["\'](https?://[^"\']+)["\']',
+                r'(https?://[^\s"\'<>\\]+\.(?:mp4|m4a|mp3|webm)(?:\?[^\s"\'<>\\]*)?)',
+            ]
+            for pat in patterns:
+                m = re.search(pat, html, re.IGNORECASE)
+                if m:
+                    candidate = m.group(1).replace("\\u0026", "&").replace("\\/", "/")
+                    if candidate.startswith("http"):
+                        found_url = candidate
+                        break
+
+        if not found_url:
+            return "ERROR: لم يتم العثور على رابط وسائط مباشر داخل الصفحة."
+
+        media_resp = requests.get(found_url, headers={"User-Agent": headers["User-Agent"], "Referer": url.strip()}, proxies=proxies, stream=True, timeout=60, verify=False)
+        media_resp.raise_for_status()
+        ext = "mp3" if is_audio else "mp4"
+        dest = unique_dest_path(target_dir, f"scraped_{int(time.time())}.{ext}")
+        with open(dest, "wb") as fh:
+            for chunk in media_resp.iter_content(chunk_size=65536):
+                if _CANCEL_REQUESTED:
+                    raise RuntimeError("DOWNLOAD_CANCELLED_BY_USER")
+                if chunk:
+                    fh.write(chunk)
+        title = os.path.splitext(os.path.basename(dest))[0]
+        return f"OK: تم تحميل «{title}» (مستخرج مباشر)|{title}|{dest}|{target_dir}"
+    except Exception as exc:
+        return f"ERROR: فشل المستخرج المباشر — {exc}"
+
+
+def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str = "720p", proxy_url: str | None = None) -> str:
     """Fallback download engine using Cobalt API when yt-dlp is blocked by VPN or IP restrictions."""
     try:
         import requests
@@ -526,13 +589,14 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
     headers = {
         "Accept": "application/json",
         "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     }
     payload = {
         "url": url.strip(),
         "videoQuality": v_quality,
         "downloadMode": "audio" if is_audio else "auto",
     }
+    proxies = _build_proxies(proxy_url)
 
     # Public instances to try
     instances = [
@@ -542,7 +606,7 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
 
     for instance in instances:
         try:
-            resp = requests.post(instance, json=payload, headers=headers, timeout=15)
+            resp = requests.post(instance, json=payload, headers=headers, proxies=proxies, timeout=20, verify=False)
             if resp.status_code == 200:
                 data = resp.json()
                 media_url = data.get("url")
@@ -550,7 +614,7 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
                     media_url = data.get("url")
                 if media_url:
                     stream_headers = {"User-Agent": headers["User-Agent"]}
-                    media_resp = requests.get(media_url, stream=True, timeout=90, headers=stream_headers)
+                    media_resp = requests.get(media_url, stream=True, timeout=90, headers=stream_headers, proxies=proxies, verify=False)
                     media_resp.raise_for_status()
 
                     ext = "mp3" if is_audio else "mp4"
@@ -568,6 +632,8 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
 
                     with open(dest, "wb") as f:
                         for chunk in media_resp.iter_content(chunk_size=65536):
+                            if _CANCEL_REQUESTED:
+                                raise RuntimeError("DOWNLOAD_CANCELLED_BY_USER")
                             if chunk:
                                 f.write(chunk)
 
@@ -584,8 +650,9 @@ def download_media_android(
     language_label: str = "العربية (الافتراضية)",
     output_dir: str | None = None,
     cookies_file: str | None = None,
+    proxy_url: str | None = None,
 ) -> str:
-    """Download media using multi-client waterfall (tv_embedded/ios -> web/mweb -> android) with Cobalt fallback."""
+    """Download media into staging directory using VPN-hardened multi-client waterfall + Cobalt + direct scraper."""
     global _CANCEL_REQUESTED
     _CANCEL_REQUESTED = False
     _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "...", "eta": "--", "status": "starting"})
@@ -596,8 +663,7 @@ def download_media_android(
         return "ERROR: يرجى إدخال رابط يبدأ بـ http:// أو https://"
 
     is_audio = "صوت" in (quality_label or "").lower() or "mp3" in (quality_label or "").lower() or "m4a" in (quality_label or "").lower()
-    default_dir = "/storage/emulated/0/Music/MFHOOM" if is_audio else "/storage/emulated/0/Movies/MFHOOM"
-    target_dir = output_dir or default_dir
+    target_dir = output_dir or os.path.join(BASE_DIR, "mfhoom_stage")
     os.makedirs(target_dir, exist_ok=True)
 
     fmt = get_android_video_format(quality_label)
@@ -611,14 +677,11 @@ def download_media_android(
         except OSError:
             pass
 
-    # Multi-Client Waterfall attempts:
-    # 1. tv_embedded + ios (often bypasses VPN IPv6 / bot blocks without cookies)
-    # 2. web + mweb (uses extracted YouTube cookies)
-    # 3. android_vr + android (fallback android clients)
+    # VPN-Friendly Multi-Client Waterfall Attempts:
     waterfall_attempts = [
-        {"name": "tv_embedded+ios", "clients": ["tv_embedded", "ios"], "use_cookies": False},
-        {"name": "web+mweb (cookies)", "clients": ["web", "mweb"], "use_cookies": True},
-        {"name": "android_vr+android", "clients": ["android_vr", "android"], "use_cookies": False},
+        {"name": "ios+android_vr", "clients": ["ios", "android_vr"], "use_cookies": False},
+        {"name": "tv_embedded+mweb (cookies)", "clients": ["tv_embedded", "mweb"], "use_cookies": True},
+        {"name": "ios+android_vr+tv_embedded+mweb", "clients": ["ios", "android_vr", "tv_embedded", "mweb"], "use_cookies": True},
     ]
 
     last_error = ""
@@ -629,15 +692,19 @@ def download_media_android(
 
         ydl_opts: dict[str, object] = {
             "format": fmt,
-            "outtmpl": os.path.join(target_dir, "%(title).100B [%(id)s].%(ext)s"),
+            "outtmpl": os.path.join(target_dir, "%(title).80B [%(id)s].%(ext)s"),
+            "windowsfilenames": True,
+            "restrictfilenames": False,
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
             "ignoreerrors": False,
             "force_ipv4": True,
             "source_address": "0.0.0.0",
-            "retries": 5,
-            "fragment_retries": 5,
+            "socket_timeout": 25,
+            "retries": 8,
+            "fragment_retries": 8,
+            "concurrent_fragment_downloads": 1,
             "geo_bypass": True,
             "nocheckcertificate": True,
             "http_headers": {
@@ -645,8 +712,16 @@ def download_media_android(
                 "Referer": "https://www.youtube.com/",
             },
             "progress_hooks": [_ytdlp_progress_hook],
-            "extractor_args": {"youtube": {"player_client": attempt["clients"]}},
+            "extractor_args": {
+                "youtube": {
+                    "player_client": attempt["clients"],
+                    "skip": ["webpage"],
+                }
+            },
         }
+
+        if proxy_url and proxy_url.strip():
+            ydl_opts["proxy"] = proxy_url.strip()
 
         if attempt["use_cookies"] and has_valid_cookie:
             ydl_opts["cookiefile"] = cookie_path
@@ -654,7 +729,8 @@ def download_media_android(
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url.strip(), download=True)
-                title = info.get("title", "media") if isinstance(info, dict) else "media"
+                raw_title = info.get("title", "media") if isinstance(info, dict) else "media"
+                title = sanitize_filename(str(raw_title))
                 filename = ""
                 if isinstance(info, dict):
                     try:
@@ -687,11 +763,17 @@ def download_media_android(
     if _CANCEL_REQUESTED:
         return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
 
-    # All yt-dlp waterfall attempts failed, invoke Cobalt API fallback
-    cobalt_res = download_via_cobalt_fallback(url, target_dir, quality_label)
+    # Method 2: Cobalt API fallback
+    cobalt_res = download_via_cobalt_fallback(url, target_dir, quality_label, proxy_url=proxy_url)
     if cobalt_res.startswith("OK:"):
         _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
         return cobalt_res
+
+    # Method 3: Direct HTML / OpenGraph / JSON scraper fallback
+    scrape_res = _scrape_direct_media_url(url, target_dir, is_audio=is_audio, proxy_url=proxy_url)
+    if scrape_res.startswith("OK:"):
+        _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+        return scrape_res
 
     _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "error"})
     return f"ERROR: {classify_ytdlp_error(last_error)}"
@@ -715,31 +797,18 @@ def download_image_android(
     image_format: str = "jpg",
     download_all: bool = True,
     cookies_file: str | None = None,
+    proxy_url: str | None = None,
 ) -> str:
-    """Download image(s) from a URL.
-
-    - Direct image URLs (jpg/png/…): downloaded via requests.
-    - Social media URLs (Instagram, Twitter, Pinterest, Reddit…): via yt-dlp.
-
-    Args:
-        url: URL of image or social-media post.
-        output_dir: Directory to save into (defaults to DOWNLOADED_DIR/Images).
-        image_format: Preferred save format — 'jpg', 'png', 'webp', 'original'.
-        download_all: When True, download all images in a multi-image post.
-        cookies_file: Path to a Netscape cookies.txt (optional).
-
-    Returns:
-        'OK: ...' on success, 'ERROR: ...' on failure.
-    """
+    """Download image(s) from a URL."""
     if not is_valid_http_url(url):
         return "ERROR: يرجى إدخال رابط يبدأ بـ http:// أو https://"
 
-    target_dir = output_dir or "/storage/emulated/0/Pictures/MFHOOM"
+    target_dir = output_dir or os.path.join(BASE_DIR, "mfhoom_stage")
     os.makedirs(target_dir, exist_ok=True)
 
     # ── 1. Direct image URL ──────────────────────────────────────────────────
     if _is_direct_image_url(url):
-        return _download_direct_image(url, target_dir, image_format, cookies_file)
+        return _download_direct_image(url, target_dir, image_format, cookies_file, proxy_url=proxy_url)
 
     # ── 2. Social-media post via yt-dlp ─────────────────────────────────────
     if yt_dlp is None:
@@ -753,16 +822,24 @@ def download_image_android(
 
     ydl_opts: dict[str, object] = {
         "format": fmt,
-        "outtmpl": os.path.join(target_dir, "%(uploader)s_%(id)s_%(autonumber)03d.%(ext)s"),
+        "outtmpl": os.path.join(target_dir, "%(uploader).40B_%(id)s_%(autonumber)03d.%(ext)s"),
+        "windowsfilenames": True,
         "noplaylist": not download_all,
         "quiet": True,
         "no_warnings": True,
         "ignoreerrors": True,
-        "writethumbnail": True,  # fallback: save thumbnail as image
+        "writethumbnail": True,
         "force_ipv4": True,
+        "source_address": "0.0.0.0",
+        "socket_timeout": 25,
+        "retries": 8,
+        "fragment_retries": 8,
+        "concurrent_fragment_downloads": 1,
         "geo_bypass": True,
         "nocheckcertificate": True,
     }
+    if proxy_url and proxy_url.strip():
+        ydl_opts["proxy"] = proxy_url.strip()
 
     if preferred_ext:
         ydl_opts["postprocessors"] = [
@@ -818,6 +895,7 @@ def _download_direct_image(
     target_dir: str,
     image_format: str,
     cookies_file: str | None,
+    proxy_url: str | None = None,
 ) -> str:
     """Download a single image from a direct URL using requests."""
     try:
@@ -827,7 +905,7 @@ def _download_direct_image(
             "User-Agent": (
                 "Mozilla/5.0 (Linux; Android 13; Pixel 7) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Mobile Safari/537.36"
+                "Chrome/124.0.0.0 Mobile Safari/537.36"
             ),
             "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
         }
@@ -848,7 +926,15 @@ def _download_direct_image(
             except Exception:
                 pass
 
-        response = requests.get(url.strip(), headers=headers, cookies=cookies, timeout=30, stream=True)
+        response = requests.get(
+            url.strip(),
+            headers=headers,
+            cookies=cookies,
+            proxies=_build_proxies(proxy_url),
+            timeout=30,
+            stream=True,
+            verify=False,
+        )
         response.raise_for_status()
 
         # Determine filename

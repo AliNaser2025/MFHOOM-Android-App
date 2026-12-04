@@ -95,6 +95,8 @@ class MainActivity : AppCompatActivity() {
             observeTransportStatus()
             restorePersistentVaultOnLaunch()
             handleDeepLinkIntent(intent)
+            RollbackManager.checkPendingVerificationOnLaunch(this)
+            InAppUpdateManager.checkForUpdates(this, manualTrigger = false)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

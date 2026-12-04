@@ -4,6 +4,8 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -14,6 +16,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -32,6 +35,11 @@ import java.io.FileOutputStream
 class DownloaderFragment : Fragment() {
 
     private lateinit var tvPythonStatus: TextView
+    private lateinit var tvVpnStatusBadge: TextView
+    private lateinit var btnToggleProxy: Button
+    private lateinit var llProxyContainer: LinearLayout
+    private lateinit var etProxyUrl: EditText
+    private lateinit var btnSaveProxy: Button
     private lateinit var etMediaUrl: EditText
     private lateinit var btnPasteUrl: Button
     private lateinit var btnClearUrl: Button
@@ -73,6 +81,11 @@ class DownloaderFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         tvPythonStatus    = view.findViewById(R.id.tvPythonStatus)
+        tvVpnStatusBadge  = view.findViewById(R.id.tvVpnStatusBadge)
+        btnToggleProxy    = view.findViewById(R.id.btnToggleProxy)
+        llProxyContainer  = view.findViewById(R.id.llProxyContainer)
+        etProxyUrl        = view.findViewById(R.id.etProxyUrl)
+        btnSaveProxy      = view.findViewById(R.id.btnSaveProxy)
         etMediaUrl        = view.findViewById(R.id.etMediaUrl)
         btnPasteUrl       = view.findViewById(R.id.btnPasteUrl)
         btnClearUrl       = view.findViewById(R.id.btnClearUrl)
@@ -98,6 +111,18 @@ class DownloaderFragment : Fragment() {
         btnClearUrl.setOnClickListener { etMediaUrl.setText("") }
 
         val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
+        btnToggleProxy.setOnClickListener {
+            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        btnSaveProxy.setOnClickListener {
+            val proxyVal = etProxyUrl.text.toString().trim()
+            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
+            llProxyContainer.visibility = View.GONE
+            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
+        }
+        updateVpnBadge(ctx)
         val qualities = arrayOf("أفضل جودة (MP4)", "1080p (MP4)", "720p (MP4)", "360p (MP4)")
         val languages = arrayOf("العربية (الافتراضية)", "الإنجليزية (English)")
         spQuality.adapter  = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, qualities)
@@ -149,6 +174,24 @@ class DownloaderFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         checkDefaultCookies()
+        context?.let { updateVpnBadge(it) }
+    }
+
+    private fun updateVpnBadge(ctx: Context) {
+        val isVpn = try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        } catch (_: Throwable) {
+            false
+        }
+        if (isVpn) {
+            tvVpnStatusBadge.text = "🔒 وضع الـ VPN نشط"
+            tvVpnStatusBadge.setTextColor(0xFF25D366.toInt())
+        } else {
+            tvVpnStatusBadge.text = "🌐 اتصال مباشر"
+            tvVpnStatusBadge.setTextColor(0xFF53BDEB.toInt())
+        }
     }
 
     private fun observeDownloadService() {
@@ -182,10 +225,10 @@ class DownloaderFragment : Fragment() {
                     )
                     if (state.isSuccess && !state.filePath.isNullOrBlank()) {
                         tvDownloadResult.setOnClickListener {
-                            val file = File(state.filePath)
-                            if (file.exists()) {
+                            val canPlay = state.filePath.startsWith("content://") || File(state.filePath).exists()
+                            if (canPlay) {
                                 val intent = Intent(requireContext(), PlayerActivity::class.java).apply {
-                                    putExtra(PlayerActivity.EXTRA_FILE_PATH, file.absolutePath)
+                                    putExtra(PlayerActivity.EXTRA_FILE_PATH, state.filePath)
                                     putExtra(PlayerActivity.EXTRA_TITLE, state.title)
                                 }
                                 startActivity(intent)
@@ -201,6 +244,18 @@ class DownloaderFragment : Fragment() {
 
     private fun pasteFromClipboard() {
         val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
+        btnToggleProxy.setOnClickListener {
+            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        btnSaveProxy.setOnClickListener {
+            val proxyVal = etProxyUrl.text.toString().trim()
+            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
+            llProxyContainer.visibility = View.GONE
+            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
+        }
+        updateVpnBadge(ctx)
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = cm.primaryClip
         if (clip != null && clip.itemCount > 0) {
@@ -232,7 +287,19 @@ class DownloaderFragment : Fragment() {
             val f = File(p)
             if (f.exists() && f.length() > 50) return f.absolutePath
         }
-        val ctx = context ?: return null
+        val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
+        btnToggleProxy.setOnClickListener {
+            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        btnSaveProxy.setOnClickListener {
+            val proxyVal = etProxyUrl.text.toString().trim()
+            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
+            llProxyContainer.visibility = View.GONE
+            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
+        }
+        updateVpnBadge(ctx) null
         val accountFile = File(ctx.filesDir, "cookies.txt")
         if (accountFile.exists() && accountFile.length() > 50) {
             return accountFile.absolutePath
@@ -285,11 +352,22 @@ class DownloaderFragment : Fragment() {
         val language = spLanguage.selectedItem.toString()
         val effectiveCookies = resolveActiveCookiesPath()
         val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
+        btnToggleProxy.setOnClickListener {
+            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        btnSaveProxy.setOnClickListener {
+            val proxyVal = etProxyUrl.text.toString().trim()
+            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
+            llProxyContainer.visibility = View.GONE
+            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
+        }
+        updateVpnBadge(ctx)
 
-        val dirType = if (isAudioOnly) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
-        val publicDir = File(Environment.getExternalStoragePublicDirectory(dirType), "MFHOOM").apply {
-            mkdirs()
-        }.absolutePath
+        val stageDir = File(ctx.cacheDir, "mfhoom_stage").apply { mkdirs() }.absolutePath
+        val proxyUrl = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+            .getString("downloader_proxy_url", "") ?: ""
 
         DownloadForegroundService.startDownload(
             context = ctx,
@@ -300,7 +378,8 @@ class DownloaderFragment : Fragment() {
             imageFormat = "jpg",
             downloadAll = false,
             cookiesPath = effectiveCookies,
-            targetDir = publicDir
+            targetDir = stageDir,
+            proxyUrl = proxyUrl
         )
         toast(if (isAudioOnly) "بدأ تحميل الصوت في الخلفية..." else "بدأ تحميل الفيديو في الخلفية...")
     }
@@ -314,10 +393,22 @@ class DownloaderFragment : Fragment() {
         val downloadAll = cbAllImages.isChecked
         val effectiveCookies = resolveActiveCookiesPath()
         val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+        etProxyUrl.setText(prefs.getString("downloader_proxy_url", "") ?: "")
+        btnToggleProxy.setOnClickListener {
+            llProxyContainer.visibility = if (llProxyContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        btnSaveProxy.setOnClickListener {
+            val proxyVal = etProxyUrl.text.toString().trim()
+            prefs.edit().putString("downloader_proxy_url", proxyVal).apply()
+            llProxyContainer.visibility = View.GONE
+            toast(if (proxyVal.isNotEmpty()) "✅ تم حفظ البروكسي" else "تم مسح البروكسي")
+        }
+        updateVpnBadge(ctx)
 
-        val publicPicturesDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MFHOOM").apply {
-            mkdirs()
-        }.absolutePath
+        val stageDir = File(ctx.cacheDir, "mfhoom_stage").apply { mkdirs() }.absolutePath
+        val proxyUrl = ctx.getSharedPreferences("mfhoom_prefs", Context.MODE_PRIVATE)
+            .getString("downloader_proxy_url", "") ?: ""
 
         DownloadForegroundService.startDownload(
             context = ctx,
@@ -328,7 +419,8 @@ class DownloaderFragment : Fragment() {
             imageFormat = imageFormat,
             downloadAll = downloadAll,
             cookiesPath = effectiveCookies,
-            targetDir = publicPicturesDir
+            targetDir = stageDir,
+            proxyUrl = proxyUrl
         )
         toast("بدأ تحميل الصور في الخلفية...")
     }

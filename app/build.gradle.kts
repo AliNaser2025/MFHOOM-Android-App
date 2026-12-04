@@ -1,3 +1,7 @@
+val verMajor = 5
+val verMinor = 5
+val verPatch = 0
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,20 +10,40 @@ plugins {
 
 android {
     compileSdk = 34
+
+    signingConfigs {
+        create("unified") {
+            storeFile = file("mfhoom_unified.jks")
+            storePassword = "mfhoom2026"
+            keyAlias = "mfhoom"
+            keyPassword = "mfhoom2026"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.mfhoom.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "5.0"
+        versionCode = verMajor * 10000 + verMinor * 100 + verPatch
+        versionName = "$verMajor.$verMinor.$verPatch"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
     buildTypes {
-        release {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("unified")
+        }
+        getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("unified")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+
     namespace = "com.mfhoom.app"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -41,8 +65,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.google.android.material:material:1.12.0")
 
-    // OkHttp for Persistent 4G/5G WebSocket TLS Signaling
+    // OkHttp for Persistent 4G/5G WebSocket TLS Signaling, DoH & Self-Updater
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 
     // CameraX & ML Kit QR Scanning
     implementation("androidx.camera:camera-camera2:1.3.4")

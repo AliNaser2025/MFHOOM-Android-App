@@ -20,11 +20,13 @@ class MfhoomApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        // 1. Global Uncaught Exception Shield
+        // 1. Global Uncaught Exception Shield with Auto-Rollback Detection
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             val trace = "${throwable.javaClass.name}: ${throwable.message}\n\n${throwable.stackTraceToString()}"
             Log.e("MFHOOM_CRASH", trace)
+
+            RollbackManager.onCrashDetected(this@MfhoomApplication)
 
             try {
                 File(filesDir, "last_crash.txt").writeText(trace, Charsets.UTF_8)
@@ -50,7 +52,11 @@ class MfhoomApplication : Application() {
             }
         }
 
-        // 2. Heavy Init Off Main Thread (Chaquopy Python + 4G/5G Signaling)
+        // 2. Direct-Jump Schema Migration & Runtime Self-Healing before UI loads
+        SchemaMigrationManager.runMigrationIfNeeded(this)
+        SelfHealingValidator.validateAndHeal(this)
+
+        // 3. Heavy Init Off Main Thread (Chaquopy Python + 4G/5G Signaling + Persistent Background Service)
         appScope.launch {
             try {
                 if (!Python.isStarted()) {
@@ -65,6 +71,7 @@ class MfhoomApplication : Application() {
             try {
                 LocalTransferServer.start(this@MfhoomApplication)
                 HybridTransportManager.start(this@MfhoomApplication)
+                BackgroundSyncService.start(this@MfhoomApplication)
             } catch (t: Throwable) {
                 Log.e("MFHOOM", "Transport init error", t)
             }

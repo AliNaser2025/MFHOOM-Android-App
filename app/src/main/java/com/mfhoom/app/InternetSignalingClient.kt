@@ -1,6 +1,10 @@
 package com.mfhoom.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +33,9 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Zero-Config Encrypted Internet Bridge using MQTT-over-WebSocket TLS (4G/5G/Wi-Fi).
- * All payloads published to mfhoom/v4/rooms/<roomId> are AES-256-GCM encrypted using roomSecret.
+ * - Uses persistent clientId + cleanSession = false + QoS 1 for reliable message delivery across offline gaps.
+ * - Uses QoS 0 for ephemeral typing / presence / sync control packets.
+ * - Listens to ConnectivityManager.NetworkCallback for automatic reconnect & catch-up sync.
  */
 object InternetSignalingClient {
 
@@ -52,9 +58,12 @@ object InternetSignalingClient {
     private var heartbeatJob: Job? = null
     private var appContext: Context? = null
     private var packetIdCounter = 1
+    @Volatile
     private var isConnecting = false
+    private var networkCallbackRegistered = false
 
     private var onRoomMessageReceived: ((roomId: String, decryptedJson: String) -> Unit)? = null
+    private var onReconnectedCallback: (() -> Unit)? = null
 
     fun setBrokerUrl(context: Context, url: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -70,10 +79,13 @@ object InternetSignalingClient {
 
     fun start(
         context: Context,
+        onReconnected: (() -> Unit)? = null,
         onMessage: (roomId: String, decryptedJson: String) -> Unit
     ) {
         appContext = context.applicationContext
         onRoomMessageReceived = onMessage
+        onReconnectedCallback = onReconnected
+        registerNetworkCallback(context.applicationContext)
         if (_isConnected.value || isConnecting) return
         connectInternal()
     }
@@ -84,6 +96,26 @@ object InternetSignalingClient {
         _isConnected.value = false
         isConnecting = false
         connectInternal()
+    }
+
+    private fun registerNetworkCallback(ctx: Context) {
+        if (networkCallbackRegistered) return
+        networkCallbackRegistered = true
+        try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (!_isConnected.value && !isConnecting) {
+                        connectInternal()
+                    } else if (_isConnected.value) {
+                        onReconnectedCallback?.invoke()
+                    }
+                }
+            })
+        } catch (_: Throwable) {}
     }
 
     private fun connectInternal() {
@@ -100,12 +132,13 @@ object InternetSignalingClient {
         webSocket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 isConnecting = false
-                val clientId = "mfhoom_${IdentityManager.getDeviceId(ctx)}_${System.currentTimeMillis() % 10000}"
-                ws.send(buildMqttConnectPacket(clientId))
+                // Deterministic clientId + cleanSession=false for persistent offline broker queueing
+                val clientId = "mfhoom_user_${IdentityManager.getDeviceId(ctx)}"
+                ws.send(buildMqttConnectPacket(clientId, cleanSession = false))
             }
 
             override fun onMessage(ws: WebSocket, bytes: ByteString) {
-                handleIncomingMqttPacket(bytes.toByteArray())
+                handleIncomingMqttPacket(ws, bytes.toByteArray())
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
@@ -125,7 +158,7 @@ object InternetSignalingClient {
 
     private fun scheduleReconnect() {
         scope.launch {
-            delay(5000L)
+            delay(4000L)
             if (!_isConnected.value && !isConnecting && appContext != null) {
                 connectInternal()
             }
@@ -136,17 +169,18 @@ object InternetSignalingClient {
         val ws = webSocket ?: return
         if (!_isConnected.value) return
         val topic = "mfhoom/v4/rooms/$roomId"
-        ws.send(buildMqttSubscribePacket(nextPacketId(), topic))
+        ws.send(buildMqttSubscribePacket(nextPacketId(), topic, qos = 1))
     }
 
-    fun publishEncrypted(roomId: String, roomSecret: String, plainJson: String) {
+    fun publishEncrypted(roomId: String, roomSecret: String, plainJson: String, qos: Int = 1) {
         val ws = webSocket ?: return
         if (!_isConnected.value) return
         scope.launch {
             try {
                 val encrypted = encryptAesGcm(plainJson, roomSecret)
                 val topic = "mfhoom/v4/rooms/$roomId"
-                ws.send(buildMqttPublishPacket(topic, encrypted.toByteArray(Charsets.UTF_8)))
+                val pktId = if (qos > 0) nextPacketId() else 0
+                ws.send(buildMqttPublishPacket(topic, encrypted.toByteArray(Charsets.UTF_8), qos = qos, packetId = pktId))
             } catch (e: Exception) {
                 Log.w(TAG, "Publish error: ${e.message}")
             }
@@ -174,7 +208,7 @@ object InternetSignalingClient {
         }
     }
 
-    private fun handleIncomingMqttPacket(data: ByteArray) {
+    private fun handleIncomingMqttPacket(ws: WebSocket, data: ByteArray) {
         if (data.isEmpty()) return
         val packetType = (data[0].toInt() and 0xF0) shr 4
         when (packetType) {
@@ -182,16 +216,13 @@ object InternetSignalingClient {
                 _isConnected.value = true
                 subscribeAllJoinedRooms()
                 startMqttHeartbeat()
+                onReconnectedCallback?.invoke()
             }
             3 -> { // PUBLISH
                 try {
                     var idx = 1
-                    var multiplier = 1
-                    var remLen = 0
                     while (idx < data.size) {
                         val digit = data[idx++].toInt() and 0xFF
-                        remLen += (digit and 127) * multiplier
-                        multiplier *= 128
                         if ((digit and 128) == 0) break
                     }
                     if (idx + 2 > data.size) return
@@ -201,7 +232,18 @@ object InternetSignalingClient {
                     val topic = String(data, idx, topicLen, Charsets.UTF_8)
                     idx += topicLen
                     val qos = (data[0].toInt() and 0x06) shr 1
-                    if (qos > 0) idx += 2
+                    if (qos > 0) {
+                        if (idx + 2 > data.size) return
+                        val pktHi = data[idx]
+                        val pktLo = data[idx + 1]
+                        idx += 2
+                        // Send PUBACK for QoS 1 so broker clears queued delivery
+                        if (qos == 1) {
+                            try {
+                                ws.send(byteArrayOf(0x40, 0x02, pktHi, pktLo).toByteString())
+                            } catch (_: Exception) {}
+                        }
+                    }
                     if (idx > data.size) return
                     val payloadStr = String(data, idx, data.size - idx, Charsets.UTF_8)
 
@@ -220,6 +262,7 @@ object InternetSignalingClient {
 
     // ── Compact MQTT 3.1.1 Packet Builders ──
 
+    @Synchronized
     private fun nextPacketId(): Int {
         packetIdCounter = (packetIdCounter % 65000) + 1
         return packetIdCounter
@@ -242,24 +285,31 @@ object InternetSignalingClient {
         return out.toByteArray()
     }
 
-    private fun buildMqttConnectPacket(clientId: String): ByteString {
-        val varHeader = encodeMqttString("MQTT") + byteArrayOf(0x04, 0x02, 0x00, 0x3C) // v3.1.1, CleanSession, KeepAlive 60s
+    private fun buildMqttConnectPacket(clientId: String, cleanSession: Boolean): ByteString {
+        val flags: Byte = if (cleanSession) 0x02 else 0x00
+        val varHeader = encodeMqttString("MQTT") + byteArrayOf(0x04, flags, 0x00, 0x3C) // v3.1.1, KeepAlive 60s
         val payload = encodeMqttString(clientId)
         val rem = encodeRemainingLength(varHeader.size + payload.size)
         return (byteArrayOf(0x10) + rem + varHeader + payload).toByteString()
     }
 
-    private fun buildMqttSubscribePacket(packetId: Int, topic: String): ByteString {
+    private fun buildMqttSubscribePacket(packetId: Int, topic: String, qos: Int = 1): ByteString {
         val varHeader = byteArrayOf(((packetId shr 8) and 0xFF).toByte(), (packetId and 0xFF).toByte())
-        val payload = encodeMqttString(topic) + byteArrayOf(0x00) // QoS 0
+        val payload = encodeMqttString(topic) + byteArrayOf(qos.toByte())
         val rem = encodeRemainingLength(varHeader.size + payload.size)
         return (byteArrayOf(0x82.toByte()) + rem + varHeader + payload).toByteString()
     }
 
-    private fun buildMqttPublishPacket(topic: String, payload: ByteArray): ByteString {
-        val varHeader = encodeMqttString(topic)
+    private fun buildMqttPublishPacket(topic: String, payload: ByteArray, qos: Int = 1, packetId: Int = 1): ByteString {
+        val topicBytes = encodeMqttString(topic)
+        val headerByte: Byte = if (qos == 1) 0x32 else 0x30 // QoS 1 or QoS 0, Retain = 0
+        val varHeader = if (qos == 1) {
+            topicBytes + byteArrayOf(((packetId shr 8) and 0xFF).toByte(), (packetId and 0xFF).toByte())
+        } else {
+            topicBytes
+        }
         val rem = encodeRemainingLength(varHeader.size + payload.size)
-        return (byteArrayOf(0x30) + rem + varHeader + payload).toByteString()
+        return (byteArrayOf(headerByte) + rem + varHeader + payload).toByteString()
     }
 
     // ── AES-256-GCM Room Encryption ──

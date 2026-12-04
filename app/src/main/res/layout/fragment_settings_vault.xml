@@ -42,6 +42,73 @@
                 android:textColor="@color/mfhoom_emerald" />
         </LinearLayout>
 
+        <!-- ── Semantic Version, Updates & Developer Channel Card ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card_rounded"
+            android:padding="14dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/tvAppVersionHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="إصدار التطبيق: v5.5.0 (Build 50500)"
+                android:textColor="@color/mfhoom_emerald"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tvVersionRoadmapInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="الرقم الأول: تغيير البنية • الرقم الثاني: إضافة مميزات • الرقم الثالث: تصحيح الأخطاء"
+                android:textColor="@color/mfhoom_text_secondary"
+                android:textSize="11sp"
+                android:layout_marginBottom="10dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="8dp">
+
+                <Button
+                    android:id="@+id/btnCheckUpdates"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="🔄 التحقق من وجود تحديثات"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:backgroundTint="@color/mfhoom_emerald"
+                    android:textColor="@color/mfhoom_on_primary"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnOpenDevChannel"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="🛠️ لوحة المطور"
+                    android:textSize="11sp"
+                    android:backgroundTint="@color/mfhoom_surface_card"
+                    android:textColor="@color/mfhoom_secondary" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnIgnoreBatteryOpt"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:text="🔋 تفعيل العمل الدائم في الخلفية"
+                android:textSize="12sp"
+                android:backgroundTint="@color/mfhoom_surface_card"
+                android:textColor="@color/mfhoom_warning" />
+        </LinearLayout>
+
         <!-- ── Language & 4G/5G Relay Settings ── -->
         <LinearLayout
             android:layout_width="match_parent"

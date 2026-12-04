@@ -5,11 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
+import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import com.chaquo.python.Python
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +27,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 data class DownloadProgress(
     val isRunning: Boolean,
@@ -52,6 +57,7 @@ class DownloadForegroundService : Service() {
         const val EXTRA_DOWNLOAD_ALL   = "extra_download_all"
         const val EXTRA_COOKIES_PATH   = "extra_cookies_path"
         const val EXTRA_TARGET_DIR     = "extra_target_dir"
+        const val EXTRA_PROXY_URL      = "extra_proxy_url"
 
         private val _downloadState = MutableStateFlow<DownloadProgress?>(null)
         val downloadState: StateFlow<DownloadProgress?> = _downloadState
@@ -65,7 +71,8 @@ class DownloadForegroundService : Service() {
             imageFormat: String,
             downloadAll: Boolean,
             cookiesPath: String?,
-            targetDir: String
+            targetDir: String,
+            proxyUrl: String? = null
         ) {
             val intent = Intent(context, DownloadForegroundService::class.java).apply {
                 putExtra(EXTRA_URL, url)
@@ -76,6 +83,7 @@ class DownloadForegroundService : Service() {
                 putExtra(EXTRA_DOWNLOAD_ALL, downloadAll)
                 putExtra(EXTRA_COOKIES_PATH, cookiesPath)
                 putExtra(EXTRA_TARGET_DIR, targetDir)
+                putExtra(EXTRA_PROXY_URL, proxyUrl ?: "")
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -97,6 +105,8 @@ class DownloadForegroundService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private lateinit var notificationManager: NotificationManager
     private var activeJob: Job? = null
+    @Volatile
+    private var cancelRequested = false
 
     override fun onCreate() {
         super.onCreate()
@@ -111,6 +121,7 @@ class DownloadForegroundService : Service() {
         }
 
         if (intent.action == ACTION_CANCEL) {
+            cancelRequested = true
             serviceScope.launch {
                 try {
                     if (Python.isStarted()) {
@@ -132,6 +143,7 @@ class DownloadForegroundService : Service() {
             return START_NOT_STICKY
         }
 
+        cancelRequested = false
         val url          = intent.getStringExtra(EXTRA_URL) ?: ""
         val isVideo      = intent.getBooleanExtra(EXTRA_IS_VIDEO, true)
         val quality      = intent.getStringExtra(EXTRA_QUALITY) ?: "أفضل جودة (MP4)"
@@ -139,11 +151,17 @@ class DownloadForegroundService : Service() {
         val imageFormat  = intent.getStringExtra(EXTRA_IMAGE_FORMAT) ?: "jpg"
         val downloadAll  = intent.getBooleanExtra(EXTRA_DOWNLOAD_ALL, true)
         val cookiesPath  = intent.getStringExtra(EXTRA_COOKIES_PATH)
-        val targetDir    = intent.getStringExtra(EXTRA_TARGET_DIR) ?: ""
+        val proxyUrl     = intent.getStringExtra(EXTRA_PROXY_URL)?.trim()?.takeIf { it.isNotBlank() }
 
         if (url.isBlank()) {
             stopSelf()
             return START_NOT_STICKY
+        }
+
+        // Zero-Permission Staging Folder in cacheDir (NEVER writes .part directly into public storage!)
+        val stageDir = File(cacheDir, "mfhoom_stage").apply {
+            deleteRecursively()
+            mkdirs()
         }
 
         startForeground(NOTIFICATION_ID, buildNotification("⏳ جاري بدء التحميل...", true, 0))
@@ -151,7 +169,7 @@ class DownloadForegroundService : Service() {
         _downloadState.value = DownloadProgress(
             isRunning = true,
             title = if (isVideo) "تحميل وسائط" else "تحميل صور",
-            message = "⏳ جاري الاتصال واستخراج الرابط...",
+            message = "⏳ جاري الاتصال واستخراج الرابط (مقاوم للـ VPN)...",
             isSuccess = false,
             isVideo = isVideo,
             percent = 0,
@@ -198,27 +216,71 @@ class DownloadForegroundService : Service() {
 
             try {
                 if (!Python.isStarted()) {
-                    delay(500)
+                    delay(800)
                 }
                 val py  = Python.getInstance()
                 val mod = py.getModule("mfhoom_core")
 
-                val rawResult = if (isVideo) {
-                    if (cookiesPath != null) {
-                        mod.callAttr("download_media_android", url, quality, language, targetDir, cookiesPath)
-                    } else {
-                        mod.callAttr("download_media_android", url, quality, language, targetDir)
-                    }.toString()
+                // Methods 1-3: yt-dlp (VPN hardened) -> Cobalt -> Direct HTML/OG Scraper
+                var rawResult = if (isVideo) {
+                    mod.callAttr(
+                        "download_media_android",
+                        url,
+                        quality,
+                        language,
+                        stageDir.absolutePath,
+                        cookiesPath ?: "",
+                        proxyUrl ?: ""
+                    ).toString()
                 } else {
-                    if (cookiesPath != null) {
-                        mod.callAttr("download_image_android", url, targetDir, imageFormat, downloadAll, cookiesPath)
-                    } else {
-                        mod.callAttr("download_image_android", url, targetDir, imageFormat, downloadAll)
-                    }.toString()
+                    mod.callAttr(
+                        "download_image_android",
+                        url,
+                        stageDir.absolutePath,
+                        imageFormat,
+                        downloadAll,
+                        cookiesPath ?: "",
+                        proxyUrl ?: ""
+                    ).toString()
+                }
+
+                // Methods 4 & 5: Headless WebView Sniffer + OkHttp DoH/Proxy Fallback
+                if (!rawResult.startsWith("OK") && !cancelRequested) {
+                    _downloadState.value = _downloadState.value?.copy(
+                        message = "🛰️ جاري تفعيل المحرك البديل (WebView Sniffer + OkHttp DoH)..."
+                    )
+                    val sniffed = WebViewMediaSniffer.sniffMediaUrl(applicationContext, url) ?: url
+                    val isAudio = isVideo && (quality.contains("صوت") || quality.contains("MP3", ignoreCase = true))
+                    val fallbackExt = when {
+                        !isVideo -> if (imageFormat == "original") "jpg" else imageFormat
+                        isAudio -> "m4a"
+                        else -> "mp4"
+                    }
+                    val stageDest = File(stageDir, "mfhoom_${System.currentTimeMillis()}.$fallbackExt")
+                    val okHttpSuccess = WebViewMediaSniffer.downloadDirectWithOkHttp(
+                        directUrl = sniffed,
+                        destFile = stageDest,
+                        proxyUrl = proxyUrl
+                    ) { pct ->
+                        _downloadState.value = DownloadProgress(
+                            isRunning = true,
+                            title = "جاري التحميل (OkHttp DoH)...",
+                            message = "⬇️ $pct% عبر قناة الاتصال المباشر",
+                            isSuccess = false,
+                            isVideo = isVideo,
+                            percent = pct,
+                            speed = "OkHttp",
+                            eta = "--"
+                        )
+                    }
+                    if (okHttpSuccess) {
+                        val t = stageDest.nameWithoutExtension
+                        rawResult = "OK: تم تحميل «$t» (OkHttp DoH)|$t|${stageDest.absolutePath}|${stageDir.absolutePath}"
+                    }
                 }
 
                 progressPoller.cancel()
-                handleDownloadResult(rawResult, isVideo, targetDir, url)
+                handleDownloadResult(rawResult, isVideo, quality, stageDir, url)
             } catch (e: Throwable) {
                 progressPoller.cancel()
                 val errorMsg = "❌ خطأ أثناء التحميل: ${e.message}"
@@ -241,6 +303,7 @@ class DownloadForegroundService : Service() {
                 )
                 notificationManager.notify(NOTIFICATION_ID, buildNotification(errorMsg, false, 0))
             } finally {
+                try { stageDir.deleteRecursively() } catch (_: Throwable) {}
                 delay(1500)
                 stopForeground(false)
                 stopSelf()
@@ -250,26 +313,41 @@ class DownloadForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun handleDownloadResult(rawResult: String, isVideo: Boolean, targetDir: String, url: String) {
+    private fun handleDownloadResult(
+        rawResult: String,
+        isVideo: Boolean,
+        quality: String,
+        stageDir: File,
+        url: String
+    ) {
         val isOk = rawResult.startsWith("OK")
         if (isOk) {
             val parts = rawResult.split("|")
             val userMsg = parts[0]
             val title   = if (parts.size > 1 && parts[1].isNotBlank()) parts[1] else (if (isVideo) "وسائط محملة" else "صورة محملة")
-            val path    = if (parts.size > 2 && parts[2].isNotBlank()) parts[2] else findLatestFile(targetDir)
+            val stagedPath = if (parts.size > 2 && parts[2].isNotBlank()) parts[2] else findLatestFile(stageDir.absolutePath)
+            val stagedFile = File(stagedPath)
 
-            if (path.isNotBlank() && File(path).exists()) {
-                val file = File(path)
-                MediaScannerConnection.scanFile(applicationContext, arrayOf(file.absolutePath), null, null)
+            val isAudio = isVideo && (quality.contains("صوت") || quality.contains("MP3", ignoreCase = true))
+            val exportedPath = if (stagedFile.exists()) {
+                exportStagedFileThreeTier(stagedFile, isVideo = isVideo, isAudio = isAudio)
+            } else ""
 
+            val finalSize = if (exportedPath.isNotBlank() && !exportedPath.startsWith("content://")) {
+                File(exportedPath).length()
+            } else if (stagedFile.exists()) {
+                stagedFile.length()
+            } else 0L
+
+            if (exportedPath.isNotBlank()) {
                 HistoryManager.addHistoryItem(
                     applicationContext,
                     HistoryItem(
                         title     = title,
-                        filePath  = file.absolutePath,
+                        filePath  = exportedPath,
                         isVideo   = isVideo,
                         timestamp = System.currentTimeMillis(),
-                        fileSize  = file.length(),
+                        fileSize  = finalSize,
                         source    = "YouTube / Web",
                         status    = "Success"
                     )
@@ -282,7 +360,7 @@ class DownloadForegroundService : Service() {
                 message = userMsg,
                 isSuccess = true,
                 isVideo = isVideo,
-                filePath = path,
+                filePath = exportedPath,
                 percent = 100
             )
             notificationManager.notify(NOTIFICATION_ID, buildNotification("✅ اكتمل: $title", false, 100))
@@ -306,6 +384,92 @@ class DownloadForegroundService : Service() {
                 )
             )
             notificationManager.notify(NOTIFICATION_ID, buildNotification(errorMsg, false, 0))
+        }
+    }
+
+    /**
+     * 3-Tier Zero-Permission Export from cache staging folder:
+     * 1) Public MediaStore (Movies/MFHOOM, Music/MFHOOM, Pictures/MFHOOM)
+     * 2) App external files dir (getExternalFilesDir)
+     * 3) App internal fallback (filesDir/MFHOOM_Saved)
+     */
+    private fun exportStagedFileThreeTier(stagedFile: File, isVideo: Boolean, isAudio: Boolean): String {
+        val cleanName = stagedFile.name.replace(Regex("[#<>:\"/\\\\|?*\\x00-\\x1f]"), "_")
+        val mime = when {
+            isAudio -> "audio/mpeg"
+            isVideo -> "video/mp4"
+            cleanName.endsWith(".png", true) -> "image/png"
+            cleanName.endsWith(".webp", true) -> "image/webp"
+            else -> "image/jpeg"
+        }
+
+        // Tier 1: Public MediaStore
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val relDir = when {
+                    isAudio -> Environment.DIRECTORY_MUSIC + "/MFHOOM"
+                    isVideo -> Environment.DIRECTORY_MOVIES + "/MFHOOM"
+                    else -> Environment.DIRECTORY_PICTURES + "/MFHOOM"
+                }
+                val collection = when {
+                    isAudio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    isVideo -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    else -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, cleanName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relDir)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(collection, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        FileInputStream(stagedFile).use { inp -> inp.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    return uri.toString()
+                }
+            } else {
+                val baseType = when {
+                    isAudio -> Environment.DIRECTORY_MUSIC
+                    isVideo -> Environment.DIRECTORY_MOVIES
+                    else -> Environment.DIRECTORY_PICTURES
+                }
+                val destDir = File(Environment.getExternalStoragePublicDirectory(baseType), "MFHOOM").apply { mkdirs() }
+                val destFile = File(destDir, cleanName)
+                stagedFile.copyTo(destFile, overwrite = true)
+                MediaScannerConnection.scanFile(applicationContext, arrayOf(destFile.absolutePath), null, null)
+                return destFile.absolutePath
+            }
+        } catch (_: Throwable) {}
+
+        // Tier 2: App External Files Dir
+        try {
+            val baseType = when {
+                isAudio -> Environment.DIRECTORY_MUSIC
+                isVideo -> Environment.DIRECTORY_MOVIES
+                else -> Environment.DIRECTORY_PICTURES
+            }
+            val extDir = getExternalFilesDir(baseType)
+            if (extDir != null) {
+                val destDir = File(extDir, "MFHOOM").apply { mkdirs() }
+                val destFile = File(destDir, cleanName)
+                stagedFile.copyTo(destFile, overwrite = true)
+                return destFile.absolutePath
+            }
+        } catch (_: Throwable) {}
+
+        // Tier 3: Internal App Fallback
+        return try {
+            val intDir = File(filesDir, "MFHOOM_Saved").apply { mkdirs() }
+            val destFile = File(intDir, cleanName)
+            stagedFile.copyTo(destFile, overwrite = true)
+            destFile.absolutePath
+        } catch (_: Throwable) {
+            ""
         }
     }
 
@@ -333,9 +497,10 @@ class DownloadForegroundService : Service() {
         )
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("MFHOOM V2 Downloader")
+            .setContentTitle("تحميل مفهوم")
             .setContentText(contentText)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_notification_mfhoom)
+            .setColor(0xFF25D366.toInt())
             .setContentIntent(pendingIntent)
             .setOngoing(isOngoing)
             .setOnlyAlertOnce(true)

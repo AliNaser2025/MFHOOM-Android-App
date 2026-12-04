@@ -1,9 +1,18 @@
-name: Build MFHOOM Android V2 APK
+name: Build MFHOOM Android APK
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      promote_to_public:
+        description: 'Promote dev-staging release to public latest release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -23,24 +32,104 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Extract Semantic Version & Generate version.json
+        id: version
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, re
+          with open("app/build.gradle.kts", "r", encoding="utf-8") as f:
+              txt = f.read()
+          major = int(re.search(r"val\s+verMajor\s*=\s*(\d+)", txt).group(1))
+          minor = int(re.search(r"val\s+verMinor\s*=\s*(\d+)", txt).group(1))
+          patch = int(re.search(r"val\s+verPatch\s*=\s*(\d+)", txt).group(1))
+          ver_name = f"{major}.{minor}.{patch}"
+          ver_code = major * 10000 + minor * 100 + patch
+          os.makedirs("dist", exist_ok=True)
+          meta = {
+              "versionCode": ver_code,
+              "versionName": ver_name,
+              "major": major,
+              "minor": minor,
+              "patch": patch,
+              "schemaVersion": 10,
+              "apkUrl": "https://github.com/AliNaser2025/MFHOOM-Android-App/releases/download/latest/MFHOOM-App-latest.apk",
+              "devApkUrl": "https://github.com/AliNaser2025/MFHOOM-Android-App/releases/download/dev-staging/MFHOOM-App-dev.apk",
+              "notes": "تحديث جديد لتطبيق مفهوم"
+          }
+          with open("dist/version.json", "w", encoding="utf-8") as f:
+              json.dump(meta, f, ensure_ascii=False, indent=2)
+          with open("dist/dev_version.json", "w", encoding="utf-8") as f:
+              json.dump(meta, f, ensure_ascii=False, indent=2)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_name={ver_name}\n")
+              out.write(f"version_code={ver_code}\n")
+          print("Parsed version:", ver_name, ver_code)
+          PYEOF
+
       - name: Accept Android SDK Licenses
+        if: ${{ inputs.promote_to_public != true }}
         run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
       - name: Set up Gradle
+        if: ${{ inputs.promote_to_public != true }}
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Ensure Gradle Wrapper & Build Debug APK
+      - name: Ensure Gradle Wrapper & Build Unified-Signed APK
+        if: ${{ inputs.promote_to_public != true }}
         run: |
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
             gradle wrapper --gradle-version 8.7
           fi
           chmod +x gradlew
           ./gradlew assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MFHOOM-App-dev.apk
 
-      - name: Upload APK artifact
+      - name: Upload Build Artifact
+        if: ${{ inputs.promote_to_public != true }}
         uses: actions/upload-artifact@v4
         with:
           name: MFHOOM-Android-App-V2-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish to Developer Staging Release (dev-staging)
+        if: ${{ inputs.promote_to_public != true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-staging
+          name: "MFHOOM Dev Staging v${{ steps.version.outputs.version_name }}"
+          body: "قناة المطور التجريبية (Dev Staging) — الإصدار v${{ steps.version.outputs.version_name }} (Build ${{ steps.version.outputs.version_code }})."
+          prerelease: true
+          make_latest: false
+          files: |
+            dist/MFHOOM-App-dev.apk
+            dist/dev_version.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare Assets for Public Promotion (dev-staging -> latest)
+        if: ${{ inputs.promote_to_public == true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p dist
+          gh release download dev-staging --repo "${{ github.repository }}" --pattern "MFHOOM-App-dev.apk" --pattern "dev_version.json" --dir dist --clobber
+          cp dist/MFHOOM-App-dev.apk dist/MFHOOM-App-latest.apk
+          cp dist/dev_version.json dist/version.json
+
+      - name: Promote Release to Public (latest)
+        if: ${{ inputs.promote_to_public == true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "MFHOOM Public v${{ steps.version.outputs.version_name }}"
+          body: "الإصدار الرسمي المعتمد للجميع v${{ steps.version.outputs.version_name }} (Build ${{ steps.version.outputs.version_code }})."
+          prerelease: false
+          make_latest: true
+          files: |
+            dist/MFHOOM-App-latest.apk
+            dist/version.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,6 +1,5 @@
 package com.mfhoom.app
 
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,8 +9,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val roomId = intent.getStringExtra(NotificationHelper.EXTRA_ROOM_ID) ?: return
-        val notifId = intent.getIntExtra(NotificationHelper.EXTRA_NOTIF_ID, 0)
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         when (intent.action) {
             NotificationHelper.ACTION_REPLY -> {
@@ -35,7 +32,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         HybridTransportManager.sendReadReceipt(context, room)
                     }
                 }
-                if (notifId != 0) nm.cancel(notifId)
+                NotificationHelper.cancelMessageNotification(context, roomId)
             }
             NotificationHelper.ACTION_MARK_READ -> {
                 ChatRepository.markRoomAsRead(context, roomId)
@@ -43,7 +40,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 if (room != null) {
                     HybridTransportManager.sendReadReceipt(context, room)
                 }
-                if (notifId != 0) nm.cancel(notifId)
+                NotificationHelper.cancelMessageNotification(context, roomId)
             }
         }
     }

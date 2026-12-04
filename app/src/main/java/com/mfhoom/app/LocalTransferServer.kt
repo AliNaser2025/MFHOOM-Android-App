@@ -21,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
@@ -32,6 +35,18 @@ import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+
+data class ReceivedTransferItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val isFile: Boolean,
+    val contentOrPath: String,
+    val sender: String,
+    val sizeBytes: Long = 0L,
+    val timestamp: Long = System.currentTimeMillis()
+)
 
 object LocalTransferServer {
 
@@ -49,6 +64,30 @@ object LocalTransferServer {
     private var appContext: Context? = null
     private var onMessageReceivedListener: ((sender: String, message: String) -> Unit)? = null
     private var onFileReceivedListener: ((file: File, sender: String) -> Unit)? = null
+
+    private val _recentReceived = MutableStateFlow<List<ReceivedTransferItem>>(emptyList())
+    val recentReceived: StateFlow<List<ReceivedTransferItem>> = _recentReceived.asStateFlow()
+
+    fun getRecentReceived(): List<ReceivedTransferItem> = _recentReceived.value
+
+    fun recordReceivedItem(
+        title: String,
+        isFile: Boolean,
+        contentOrPath: String,
+        sender: String,
+        sizeBytes: Long = 0L
+    ) {
+        val item = ReceivedTransferItem(
+            title = title,
+            isFile = isFile,
+            contentOrPath = contentOrPath,
+            sender = sender,
+            sizeBytes = sizeBytes,
+            timestamp = System.currentTimeMillis()
+        )
+        val updated = (listOf(item) + _recentReceived.value).take(5)
+        _recentReceived.value = updated
+    }
 
     fun isServerRunning(): Boolean = isRunning
 
@@ -290,6 +329,13 @@ object LocalTransferServer {
             )
         }
         onMessageReceivedListener?.invoke(senderName, textContent)
+        recordReceivedItem(
+            title = textContent.take(60),
+            isFile = false,
+            contentOrPath = textContent,
+            sender = senderName,
+            sizeBytes = textContent.toByteArray(Charsets.UTF_8).size.toLong()
+        )
     }
 
     private fun handleFileReceived(targetFile: File, bytesReadTotal: Long, senderIp: String) {
@@ -336,6 +382,13 @@ object LocalTransferServer {
             )
         }
         onFileReceivedListener?.invoke(targetFile, senderIp)
+        recordReceivedItem(
+            title = targetFile.name,
+            isFile = true,
+            contentOrPath = targetFile.absolutePath,
+            sender = senderIp,
+            sizeBytes = bytesReadTotal
+        )
     }
 
     fun getReceivedDirectory(): File {
@@ -390,7 +443,7 @@ object LocalTransferServer {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_notification_mfhoom)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -451,6 +504,103 @@ object LocalTransferServer {
             }.awaitAll()
 
             onDone(results.count { it }, devices.size)
+        }
+    }
+
+    fun sendFilesWithProgress(
+        context: Context,
+        devices: List<DiscoveredDevice>,
+        fileUris: List<Uri>,
+        onProgress: (percent: Int, fileIndex: Int, totalFiles: Int, status: String) -> Unit,
+        onComplete: (successCount: Int, failCount: Int) -> Unit
+    ) {
+        transferScope.launch {
+            if (devices.isEmpty() || fileUris.isEmpty()) {
+                onComplete(0, 0)
+                return@launch
+            }
+            var totalSuccess = 0
+            var totalFail = 0
+            val cr = context.contentResolver
+
+            val fileMetas = fileUris.map { uri ->
+                val name = getFileNameFromUri(cr, uri) ?: "file_${System.currentTimeMillis()}"
+                val size = getFileSizeFromUri(cr, uri).coerceAtLeast(1L)
+                Triple(uri, name, size)
+            }
+            val totalTransferBytes = (fileMetas.sumOf { it.third } * devices.size).coerceAtLeast(1L)
+            val uploadedBytes = AtomicLong(0L)
+            var lastReportedPct = -1
+
+            onProgress(0, 1, fileUris.size, "جاري بدء الإرسال...")
+
+            for ((fIdx, meta) in fileMetas.withIndex()) {
+                val (uri, fileName, fileSize) = meta
+
+                val jobs = devices.map { dev ->
+                    async {
+                        val success = try {
+                            val url = URL("http://${dev.ip}:${dev.port}/upload")
+                            val conn = (url.openConnection() as HttpURLConnection).apply {
+                                requestMethod = "POST"
+                                connectTimeout = 6000
+                                readTimeout = 180000
+                                doOutput = true
+                                val realSize = getFileSizeFromUri(cr, uri)
+                                if (realSize > 0) setFixedLengthStreamingMode(realSize) else setChunkedStreamingMode(65536)
+                                setRequestProperty("X-File-Name", URLEncoder.encode(fileName, "UTF-8"))
+                                setRequestProperty("Content-Type", "application/octet-stream")
+                            }
+                            var streamedForThis = 0L
+                            conn.outputStream.use { os ->
+                                cr.openInputStream(uri)?.use { fis ->
+                                    val buf = ByteArray(65536)
+                                    var n: Int
+                                    while (fis.read(buf).also { n = it } != -1) {
+                                        os.write(buf, 0, n)
+                                        streamedForThis += n
+                                        val nowTotal = uploadedBytes.addAndGet(n.toLong())
+                                        val pct = ((nowTotal * 100L) / totalTransferBytes).toInt().coerceIn(0, 99)
+                                        if (pct != lastReportedPct) {
+                                            lastReportedPct = pct
+                                            onProgress(pct, fIdx + 1, fileUris.size, "جاري إرسال $fileName إلى ${dev.name} ($pct%)")
+                                        }
+                                    }
+                                    os.flush()
+                                }
+                            }
+                            if (streamedForThis < fileSize) {
+                                uploadedBytes.addAndGet(fileSize - streamedForThis)
+                            }
+                            val code = conn.responseCode
+                            conn.disconnect()
+                            code in 200..299
+                        } catch (_: Exception) {
+                            uploadedBytes.addAndGet(fileSize)
+                            false
+                        }
+                        if (success) {
+                            HistoryManager.addHistoryItem(
+                                context,
+                                HistoryItem(
+                                    title = fileName,
+                                    filePath = "",
+                                    isVideo = false,
+                                    fileSize = fileSize,
+                                    source = "إرسال إلى ${dev.name}",
+                                    status = "Success"
+                                )
+                            )
+                        }
+                        success
+                    }
+                }
+                val results = jobs.awaitAll()
+                totalSuccess += results.count { it }
+                totalFail += results.count { !it }
+            }
+            onProgress(100, fileUris.size, fileUris.size, "اكتمل الإرسال (100%)")
+            onComplete(totalSuccess, totalFail)
         }
     }
 

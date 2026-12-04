@@ -8,13 +8,18 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- Foreground Services & Notifications -->
+    <!-- Foreground Services, Auto-Revive & Notifications -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Voice Calls & Audio Routing -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -39,6 +44,8 @@
     <application
         android:name=".MfhoomApplication"
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
@@ -115,16 +122,17 @@
             </intent-filter>
         </service>
 
-        <!-- WebRTC Voice Call Foreground Service -->
+        <!-- Native E2EE Voice Call Foreground Service -->
         <service
             android:name=".VoiceCallService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Persistent 4G/5G Internet & LAN Sync Service -->
+        <!-- Persistent 4G/5G Internet & LAN Sync Service (Auto-Revives on Task Swipe) -->
         <service
             android:name=".BackgroundSyncService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
         <!-- Direct Reply & Mark-as-Read Notification Receiver -->
@@ -132,7 +140,23 @@
             android:name=".NotificationActionReceiver"
             android:exported="false" />
 
-        <!-- File Provider for opening media files -->
+        <!-- Service Auto-Restart Receiver -->
+        <receiver
+            android:name=".ServiceRestartReceiver"
+            android:exported="false" />
+
+        <!-- Auto-Start on Device Boot or App Update -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- File Provider for opening media files & APK self-updater -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

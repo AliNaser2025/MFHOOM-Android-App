@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep obsidian-to-emerald dark gradient backdrop -->
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#FF080C10" />
+                <item android:offset="0.65" android:color="#FF0B1416" />
+                <item android:offset="1.0" android:color="#FF0F1E1B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle geometric grid lines -->
+    <path
+        android:pathData="M0,27 L108,27 M0,54 L108,54 M0,81 L108,81 M27,0 L27,108 M54,0 L54,108 M81,0 L81,108"
+        android:strokeWidth="0.6"
+        android:strokeColor="#1425D366" />
+
+    <!-- Subtle outer diamond accent -->
+    <path
+        android:pathData="M54,12 L96,54 L54,96 L12,54 Z"
+        android:strokeWidth="0.8"
+        android:strokeColor="#1F00E676"
+        android:fillColor="#00000000" />
+</vector>
