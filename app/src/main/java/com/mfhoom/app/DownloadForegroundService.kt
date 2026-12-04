@@ -244,6 +244,43 @@ class DownloadForegroundService : Service() {
                     ).toString()
                 }
 
+                // Handle Tier-2 split streams needing native Android MediaMuxer
+                if (rawResult.trimStart().startsWith("{")) {
+                    try {
+                        val json = JSONObject(rawResult)
+                        if (json.optString("status") == "needs_mux") {
+                            val vPath = json.optString("video_path", "")
+                            val aPath = json.optString("audio_path", "")
+                            val outPath = json.optString("output_path", "")
+                            val muxTitle = json.optString("title", "video").ifBlank { "video" }
+
+                            _downloadState.value = DownloadProgress(
+                                isRunning = true,
+                                title = muxTitle,
+                                message = "⏳ جاري دمج الصوت والصورة...",
+                                isSuccess = false,
+                                isVideo = isVideo,
+                                percent = 96,
+                                speed = "MediaMuxer",
+                                eta = "2s"
+                            )
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("⏳ جاري دمج الصوت والصورة...", true, 96)
+                            )
+
+                            val muxOk = MediaMuxerHelper.muxVideoAndAudio(vPath, aPath, outPath)
+                            rawResult = if (muxOk) {
+                                "OK: تم تحميل ودمج «$muxTitle»|$muxTitle|$outPath|${stageDir.absolutePath}"
+                            } else {
+                                try { File(vPath).delete() } catch (_: Throwable) {}
+                                try { File(aPath).delete() } catch (_: Throwable) {}
+                                "ERROR: فشل دمج الفيديو والصوت على الهاتف"
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
+
                 // Methods 4 & 5: Headless WebView Sniffer + OkHttp Fallback (NEVER pass raw social webpages directly)
                 if (!rawResult.startsWith("OK") && !cancelRequested) {
                     _downloadState.value = _downloadState.value?.copy(

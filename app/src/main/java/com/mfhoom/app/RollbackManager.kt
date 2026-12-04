@@ -9,6 +9,9 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -160,9 +163,28 @@ object RollbackManager {
             return
         }
 
-        if (pendingVerify && (BuildConfig.VERSION_CODE != prevCode || BuildConfig.BUILD_RUN != prevRun)) {
-            UpdateVerificationDialog.show(activity)
+        if (pendingVerify || File(getUpdatesDir(activity), "MFHOOM-App-update.apk").exists()) {
+            val appCtx = activity.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                silentlyVerifyAndCleanInstallers(appCtx)
+            }
         }
+    }
+
+    fun hasRollbackBackup(context: Context): Boolean = getRollbackApkFile(context).exists()
+
+    fun silentlyVerifyAndCleanInstallers(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putBoolean(KEY_PENDING_VERIFY, false)
+                .putBoolean(KEY_ROLLBACK_REQUIRED, false)
+                .apply()
+
+            val updatesDir = getUpdatesDir(context)
+            File(updatesDir, "MFHOOM-App-update.apk").delete()
+            File(updatesDir, "MFHOOM-App-latest.apk").delete()
+        } catch (_: Throwable) {}
     }
 
     fun triggerUserRollback(activity: Activity) {

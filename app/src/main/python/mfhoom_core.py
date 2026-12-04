@@ -793,6 +793,80 @@ def download_via_cobalt_fallback(url: str, target_dir: str, quality_label: str =
     return "ERROR: تعذّر التحميل عبر جميع محاولات yt-dlp ومزودات Cobalt/Piped/Invidious."
 
 
+def _build_base_ydl_opts(
+    fmt: str,
+    outtmpl: str,
+    clients: list[str] | None,
+    cookie_path: str | None,
+    has_valid_cookie: bool,
+    proxy_url: str | None,
+) -> dict[str, object]:
+    yt_args: dict[str, object] = {
+        "player_skip": ["webpage"],
+    }
+    if clients:
+        yt_args["player_client"] = clients
+
+    opts: dict[str, object] = {
+        "format": fmt,
+        "outtmpl": outtmpl,
+        "windowsfilenames": True,
+        "restrictfilenames": False,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "ignoreerrors": False,
+        "force_ipv4": True,
+        "source_address": "0.0.0.0",
+        "socket_timeout": 25,
+        "retries": 8,
+        "fragment_retries": 8,
+        "concurrent_fragment_downloads": 1,
+        "geo_bypass": True,
+        "nocheckcertificate": True,
+        "http_headers": {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Referer": "https://www.youtube.com/",
+        },
+        "progress_hooks": [_ytdlp_progress_hook],
+        "extractor_args": {
+            "youtube": yt_args,
+        },
+    }
+    if proxy_url and proxy_url.strip():
+        opts["proxy"] = proxy_url.strip()
+    if has_valid_cookie and cookie_path:
+        opts["cookiefile"] = cookie_path
+    return opts
+
+
+def _resolve_downloaded_path(ydl, info: object, target_dir: str, prefix: str = "") -> str:
+    filename = ""
+    if isinstance(info, dict):
+        try:
+            filename = ydl.prepare_filename(info)
+            if not os.path.exists(filename):
+                base, _ = os.path.splitext(filename)
+                for ext in (".mp4", ".m4a", ".webm", ".mkv", ".mp3", ".ogg"):
+                    if os.path.exists(base + ext):
+                        filename = base + ext
+                        break
+        except Exception:
+            pass
+    if not filename or not os.path.exists(filename):
+        try:
+            files = [os.path.join(target_dir, f) for f in os.listdir(target_dir)]
+            files = [
+                f for f in files
+                if os.path.isfile(f) and not f.endswith(".part") and (not prefix or os.path.basename(f).startswith(prefix))
+            ]
+            if files:
+                filename = max(files, key=os.path.getmtime)
+        except Exception:
+            pass
+    return filename
+
+
 def download_media_android(
     url: str,
     quality_label: str = "أفضل جودة (MP4)",
@@ -801,7 +875,7 @@ def download_media_android(
     cookies_file: str | None = None,
     proxy_url: str | None = None,
 ) -> str:
-    """Download single-file progressive media into staging directory using VPN-hardened yt-dlp + Cobalt/Piped/Invidious."""
+    """Download media with multi-client rotation and 3-tier strategy (Progressive -> Native MediaMuxer -> Single Best)."""
     global _CANCEL_REQUESTED
     _CANCEL_REQUESTED = False
     _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "...", "eta": "--", "status": "starting"})
@@ -811,11 +885,10 @@ def download_media_android(
     if not is_valid_http_url(url):
         return "ERROR: يرجى إدخال رابط يبدأ بـ http:// أو https://"
 
-    is_audio = "صوت" in (quality_label or "").lower() or "mp3" in (quality_label or "").lower() or "m4a" in (quality_label or "").lower()
+    ql = (quality_label or "").lower()
+    is_audio = "صوت" in ql or "mp3" in ql or "m4a" in ql or "audio" in ql
     target_dir = output_dir or os.path.join(BASE_DIR, "mfhoom_stage")
     os.makedirs(target_dir, exist_ok=True)
-
-    fmt = get_android_video_format(quality_label)
 
     cookie_path = cookies_file or get_active_cookies_file()
     has_valid_cookie = False
@@ -826,97 +899,159 @@ def download_media_android(
         except OSError:
             pass
 
-    waterfall_attempts = [
-        {"name": "android_vr+tv_embedded+ios+web_embedded", "clients": ["android_vr", "tv_embedded", "ios", "web_embedded"]},
-        {"name": "tv_embedded+android_vr", "clients": ["tv_embedded", "android_vr"]},
-        {"name": "ios+mweb", "clients": ["ios", "mweb"]},
+    client_rotations: list[list[str] | None] = [
+        ["android_vr"],
+        ["mweb"],
+        ["tv_embedded"],
+        ["ios"],
+        None,
     ]
 
     last_error = ""
+    video_id = _extract_youtube_video_id(url) or f"media_{int(time.time())}"
+    default_outtmpl = os.path.join(target_dir, "%(title).80B [%(id)s].%(ext)s")
 
-    for attempt in waterfall_attempts:
-        if _CANCEL_REQUESTED:
-            return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
-
-        ydl_opts: dict[str, object] = {
-            "format": fmt,
-            "outtmpl": os.path.join(target_dir, "%(title).80B [%(id)s].%(ext)s"),
-            "windowsfilenames": True,
-            "restrictfilenames": False,
-            "noplaylist": True,
-            "quiet": True,
-            "no_warnings": True,
-            "ignoreerrors": False,
-            "force_ipv4": True,
-            "source_address": "0.0.0.0",
-            "socket_timeout": 25,
-            "retries": 8,
-            "fragment_retries": 8,
-            "concurrent_fragment_downloads": 1,
-            "geo_bypass": True,
-            "nocheckcertificate": True,
-            "http_headers": {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-                "Referer": "https://www.youtube.com/",
-            },
-            "progress_hooks": [_ytdlp_progress_hook],
-            "extractor_args": {
-                "youtube": {
-                    "player_client": attempt["clients"],
-                    "player_skip": ["webpage", "configs"],
-                }
-            },
-        }
-
-        if proxy_url and proxy_url.strip():
-            ydl_opts["proxy"] = proxy_url.strip()
-
-        if has_valid_cookie:
-            ydl_opts["cookiefile"] = cookie_path
-
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url.strip(), download=True)
-                raw_title = info.get("title", "media") if isinstance(info, dict) else "media"
-                title = sanitize_filename(str(raw_title))
-                filename = ""
-                if isinstance(info, dict):
-                    try:
-                        filename = ydl.prepare_filename(info)
-                        if not os.path.exists(filename):
-                            base, _ = os.path.splitext(filename)
-                            for ext in [".mp4", ".mkv", ".webm", ".mp3", ".m4a", ".ogg"]:
-                                if os.path.exists(base + ext):
-                                    filename = base + ext
-                                    break
-                    except Exception:
-                        pass
-                if not filename or not os.path.exists(filename):
-                    try:
-                        files = [os.path.join(target_dir, f) for f in os.listdir(target_dir)]
-                        files = [f for f in files if os.path.isfile(f) and not f.endswith(".part")]
-                        if files:
-                            filename = max(files, key=os.path.getmtime)
-                    except Exception:
-                        pass
-
-                if not _validate_media_file(filename, is_audio=is_audio):
-                    try:
+    # Audio-only path
+    if is_audio:
+        audio_fmt = "bestaudio[ext=m4a]/bestaudio/best"
+        for clients in client_rotations:
+            if _CANCEL_REQUESTED:
+                return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+            opts = _build_base_ydl_opts(audio_fmt, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url.strip(), download=True)
+                    raw_title = info.get("title", "audio") if isinstance(info, dict) else "audio"
+                    title = sanitize_filename(str(raw_title))
+                    filename = _resolve_downloaded_path(ydl, info, target_dir)
+                    if not _validate_media_file(filename, is_audio=True):
                         if filename and os.path.exists(filename):
                             os.remove(filename)
+                        last_error = "ملف الصوت الناتج غير صالح"
+                        continue
+                    _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                    return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
+            except Exception as exc:
+                if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
+                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
+                    return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+                last_error = str(exc)
+                continue
+
+    # Video Tier 1: Single Progressive MP4 (video+audio already muxed)
+    if not is_audio:
+        tier1_fmt = "best[vcodec!=none][acodec!=none][ext=mp4]/best[vcodec!=none][acodec!=none]/18/22"
+        if "360" in ql:
+            tier1_fmt = "best[height<=360][vcodec!=none][acodec!=none][ext=mp4]/best[height<=360][vcodec!=none][acodec!=none]/18"
+        elif "720" in ql:
+            tier1_fmt = "best[height<=720][vcodec!=none][acodec!=none][ext=mp4]/best[height<=720][vcodec!=none][acodec!=none]/22/18"
+
+        for clients in client_rotations:
+            if _CANCEL_REQUESTED:
+                return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+            opts = _build_base_ydl_opts(tier1_fmt, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url.strip(), download=True)
+                    raw_title = info.get("title", "media") if isinstance(info, dict) else "media"
+                    title = sanitize_filename(str(raw_title))
+                    filename = _resolve_downloaded_path(ydl, info, target_dir)
+                    if not _validate_media_file(filename, is_audio=False):
+                        if filename and os.path.exists(filename):
+                            os.remove(filename)
+                        last_error = "الملف الناتج غير صالح أو حجمه أقل من الحد الأدنى"
+                        continue
+                    _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                    return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
+            except Exception as exc:
+                if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
+                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
+                    return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+                last_error = str(exc)
+                continue
+
+        # Video Tier 2: Split Adaptive Video + Audio -> Native Android MediaMuxer
+        v_prefix = f"{video_id}_video"
+        a_prefix = f"{video_id}_audio"
+        v_tmpl = os.path.join(target_dir, f"{v_prefix}.%(ext)s")
+        a_tmpl = os.path.join(target_dir, f"{a_prefix}.%(ext)s")
+        v_fmt = "bestvideo[ext=mp4][vcodec^=avc1]/bestvideo[ext=mp4]/bestvideo"
+        a_fmt = "bestaudio[ext=m4a]/bestaudio"
+
+        for clients in client_rotations:
+            if _CANCEL_REQUESTED:
+                return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+            v_file = ""
+            a_file = ""
+            try:
+                v_opts = _build_base_ydl_opts(v_fmt, v_tmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+                with yt_dlp.YoutubeDL(v_opts) as ydl:
+                    v_info = ydl.extract_info(url.strip(), download=True)
+                    v_file = _resolve_downloaded_path(ydl, v_info, target_dir, prefix=v_prefix)
+                    raw_title = v_info.get("title", "video") if isinstance(v_info, dict) else "video"
+
+                if not _validate_media_file(v_file, is_audio=False):
+                    raise RuntimeError("مسار الفيديو التكيفي غير صالح")
+
+                a_opts = _build_base_ydl_opts(a_fmt, a_tmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+                with yt_dlp.YoutubeDL(a_opts) as ydl:
+                    a_info = ydl.extract_info(url.strip(), download=True)
+                    a_file = _resolve_downloaded_path(ydl, a_info, target_dir, prefix=a_prefix)
+
+                if not _validate_media_file(a_file, is_audio=True):
+                    raise RuntimeError("مسار الصوت التكيفي غير صالح")
+
+                clean_title = sanitize_filename(str(raw_title))
+                final_mp4_path = unique_dest_path(target_dir, f"{clean_title}.mp4")
+                _DOWNLOAD_PROGRESS.update({"percent": 95, "speed": "دمج...", "eta": "2s", "status": "downloading"})
+                return json.dumps(
+                    {
+                        "status": "needs_mux",
+                        "video_path": v_file,
+                        "audio_path": a_file,
+                        "output_path": final_mp4_path,
+                        "title": clean_title,
+                    },
+                    ensure_ascii=False,
+                )
+            except Exception as exc:
+                for tmp in (v_file, a_file):
+                    try:
+                        if tmp and os.path.exists(tmp):
+                            os.remove(tmp)
                     except OSError:
                         pass
-                    last_error = "الملف الناتج غير صالح أو حجمه أقل من الحد الأدنى"
-                    continue
+                if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
+                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
+                    return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+                last_error = str(exc)
+                continue
 
-                _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
-                return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
-        except Exception as exc:
-            if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
-                _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
+        # Video Tier 3: Any Available Single Stream
+        tier3_fmt = "best[ext=mp4]/best"
+        for clients in client_rotations:
+            if _CANCEL_REQUESTED:
                 return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
-            last_error = str(exc)
-            continue
+            opts = _build_base_ydl_opts(tier3_fmt, default_outtmpl, clients, cookie_path, has_valid_cookie, proxy_url)
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url.strip(), download=True)
+                    raw_title = info.get("title", "media") if isinstance(info, dict) else "media"
+                    title = sanitize_filename(str(raw_title))
+                    filename = _resolve_downloaded_path(ydl, info, target_dir)
+                    if not _validate_media_file(filename, is_audio=False):
+                        if filename and os.path.exists(filename):
+                            os.remove(filename)
+                        last_error = "الملف الناتج غير صالح"
+                        continue
+                    _DOWNLOAD_PROGRESS.update({"percent": 100, "speed": "مكتمل", "eta": "0s", "status": "done"})
+                    return f"OK: تم تحميل «{title}»|{title}|{filename}|{target_dir}"
+            except Exception as exc:
+                if _CANCEL_REQUESTED or "DOWNLOAD_CANCELLED_BY_USER" in str(exc):
+                    _DOWNLOAD_PROGRESS.update({"percent": 0, "speed": "", "eta": "", "status": "cancelled"})
+                    return "ERROR: تم إلغاء التحميل بواسطة المستخدم."
+                last_error = str(exc)
+                continue
 
     if _CANCEL_REQUESTED:
         return "ERROR: تم إلغاء التحميل بواسطة المستخدم."

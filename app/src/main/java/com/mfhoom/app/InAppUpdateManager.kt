@@ -78,7 +78,13 @@ object InAppUpdateManager {
     fun checkForUpdates(activity: Activity, manualTrigger: Boolean = false) {
         val ctx = activity.applicationContext
         val isDevChannel = DeveloperChannelManager.isDevStagingEnabled(ctx)
-        val url = if (isDevChannel) DEV_VERSION_JSON_URL else PUBLIC_VERSION_JSON_URL
+        val owner = DeveloperChannelManager.getGitHubOwner(ctx)
+        val repo = DeveloperChannelManager.getGitHubRepo(ctx)
+        val url = if (isDevChannel) {
+            "https://github.com/$owner/$repo/releases/download/dev-staging/dev_version.json"
+        } else {
+            "https://github.com/$owner/$repo/releases/download/latest/version.json"
+        }
         val channelLabel = if (isDevChannel) "dev-staging" else "latest"
 
         if (manualTrigger) {

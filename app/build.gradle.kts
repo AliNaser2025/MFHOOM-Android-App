@@ -1,6 +1,6 @@
 val verMajor = 5
 val verMinor = 5
-val verPatch = 1
+val verPatch = 2
 
 plugins {
     id("com.android.application")
