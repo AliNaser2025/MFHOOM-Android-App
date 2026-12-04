@@ -1,0 +1,4 @@
+ALWAYS use read_file and replace_in_file tools; NEVER output raw code blocks in chat.
+Read CODE_GRAPH.md first to locate exact function names and line numbers.
+NEVER truncate code with // ... placeholders, and NEVER use .sp suffixes in Kotlin.
+After finishing any task, update [TODO] to [DONE] in CODE_GRAPH.md.
