@@ -248,7 +248,7 @@ class DownloadForegroundService : Service() {
                 if (rawResult.trimStart().startsWith("{")) {
                     try {
                         val json = JSONObject(rawResult)
-                        if (json.optString("status") == "needs_mux") {
+                        if (json.optString("status") == "needs_webview_sniffer") { rawResult = "SNIFF_FALLBACK" } else if (json.optString("status") == "needs_mux") {
                             val vPath = json.optString("video_path", "")
                             val aPath = json.optString("audio_path", "")
                             val outPath = json.optString("output_path", "")
